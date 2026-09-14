@@ -17,7 +17,8 @@
     "ng-sortable": "1.3.7",
     "qrcodejs": "^1.0.0",
     "punycode": "^2.3.0",
-    "mark.js": "^8.11.0"
+    "mark.js": "^8.11.0",
+    "openpgp": "^5.11.2"
   },
   "devDependencies": {
     "autoprefixer": "^9.8.5",
