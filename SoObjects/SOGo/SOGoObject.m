@@ -1513,6 +1513,9 @@
 	}
       else if ([nodeName isEqualToString: @"remove-users"])
 	{
+    // Disable Acl modifications if this is not the owner
+    if (![self ignoreRights])
+      return nil;
 	  attrs = [node attributes];
 	  userAttr = [attrs namedItem: @"users"];
 
