@@ -783,9 +783,9 @@ static NSArray *childRecordFields = nil;
   EOQualifier *qualifier;
   NSDictionary *record;
 
-  qualifier
-    = [EOQualifier qualifierWithQualifierFormat:
-                     [NSString stringWithFormat: @"c_name='%@'", objectName]];
+  // the object name is a value, not part of the qualifier format (it comes from a URL path,
+  // and an EAS/CalDAV/CardDAV object name, so it can carry a quote; the GCS layer quotes a value through the adaptor).
+  qualifier = [EOQualifier qualifierWithQualifierFormat: @"c_name = %@", objectName];
 
   records = [[self ocsFolder] fetchFields: childRecordFields
                               matchingQualifier: qualifier];
@@ -1700,13 +1700,12 @@ static NSArray *childRecordFields = nil;
 {
   EOQualifier *qualifier;
   NSArray *records, *acls;
-  NSString *qs;
 
   // We look for the exact uid or any uid that begins with "@" (corresponding to groups).
   // Notice that we use a wildcard operator that will be converted to SQL in [EOQualifier+GCS _appendKeyValueQualifier:withAdaptor:toString:]
-  qs = [NSString stringWithFormat: @"(c_object = '/%@') AND (c_uid = '%@' OR c_uid LIKE '@*')",
-                 objectPath, uid];
-  qualifier = [EOQualifier qualifierWithQualifierFormat: qs];
+  // object path and uid are values, not part of the qualifier format
+  qualifier = [EOQualifier qualifierWithQualifierFormat: @"(c_object = %@) AND (c_uid = %@ OR c_uid LIKE '@*')",
+                           [NSString stringWithFormat: @"/%@", objectPath], uid];
   records = [[self ocsFolder] fetchAclMatchingQualifier: qualifier];
 
   acls = [self _aclsFromUserRoles: records matchingUID: uid];
@@ -1796,7 +1795,7 @@ static NSArray *childRecordFields = nil;
             forObjectAtPath: (NSArray *) objectPathArray
 {
   EOQualifier *qualifier;
-  NSString *uid, *uids, *qs, *objectPath, *domain;
+  NSString *uid, *objectPath, *domain;
   NSMutableArray *usersAndGroups, *groupsMembers;
   NSMutableDictionary *aclsForObject;
 
@@ -1854,12 +1853,26 @@ static NSArray *childRecordFields = nil;
 	  [[SOGoCache sharedCache] setACLs: aclsForObject
 				   forPath: objectPath];
 	}
-      uids = [usersAndGroups componentsJoinedByString: @"') OR (c_uid = '"];
-      qs = [NSString
-             stringWithFormat: @"(c_object = '/%@') AND ((c_uid = '%@'))",
-             objectPath, uids];
-      qualifier = [EOQualifier qualifierWithQualifierFormat: qs];
-      [[self ocsFolder] deleteAclMatchingQualifier: qualifier];
+      // build the uid OR-chain as qualifier objects so each uid is a quoted value, not joined
+      // into the format string (a uid can carry a quote: it comes from a DAV ACL request or a stored group member).
+      if ([usersAndGroups count])
+        {
+          NSMutableArray *uidQualifiers = [NSMutableArray arrayWithCapacity: [usersAndGroups count]];
+          unsigned int k;
+
+          for (k = 0; k < [usersAndGroups count]; k++)
+            [uidQualifiers addObject:
+              [[[EOKeyValueQualifier alloc] initWithKey: @"c_uid"
+                                       operatorSelector: EOQualifierOperatorEqual
+                                                  value: [usersAndGroups objectAtIndex: k]] autorelease]];
+          qualifier = [[[EOAndQualifier alloc] initWithQualifiers:
+                         [[[EOKeyValueQualifier alloc] initWithKey: @"c_object"
+                                                  operatorSelector: EOQualifierOperatorEqual
+                                                             value: [NSString stringWithFormat: @"/%@", objectPath]] autorelease],
+                         [[[EOOrQualifier alloc] initWithQualifierArray: uidQualifiers] autorelease],
+                         nil] autorelease];
+          [[self ocsFolder] deleteAclMatchingQualifier: qualifier];
+        }
     }
 }
 
