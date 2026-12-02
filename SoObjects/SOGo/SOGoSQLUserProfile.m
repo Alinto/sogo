@@ -115,9 +115,11 @@ static const NSString *kCDefaultsLenKey = @"kCDefaultsLenKey";
     {
       /* generate SQL */
       defFlags.ready = YES;
-      sql = [NSString stringWithFormat: @"SELECT %@ FROM %@ WHERE %@ = '%@'",
+      sql = [NSString stringWithFormat: @"SELECT %@ FROM %@ WHERE %@ = %@",
                       fieldName, [tableURL gcsTableName],
-                      uidColumnName, [self uid]];
+                      uidColumnName,
+                      [[[channel adaptorContext] adaptor] formatValue: [self uid]
+                                                         forAttribute: textColumn]];
       /* run SQL */
       ex = [channel evaluateExpressionX: sql];
       if (ex)
@@ -159,15 +161,16 @@ static const NSString *kCDefaultsLenKey = @"kCDefaultsLenKey";
 }
 
 - (NSString *) generateSQLForInsert: (NSString *) jsonRepresentation
+                          quotedUID: (NSString *) quotedUID
 {
   NSString *sql;
 
   if ([jsonRepresentation length])
     sql = [NSString stringWithFormat: (@"INSERT INTO %@"
                                        @"            (%@, %@)"
-                                       @"     VALUES ('%@', %@)"),
+                                       @"     VALUES (%@, %@)"),
                     [tableURL gcsTableName], uidColumnName, fieldName,
-                    [self uid],
+                    quotedUID,
                     jsonRepresentation];
   else
     sql = nil;
@@ -176,17 +179,18 @@ static const NSString *kCDefaultsLenKey = @"kCDefaultsLenKey";
 }
 
 - (NSString *) generateSQLForUpdate: (NSString *) jsonRepresentation
+                          quotedUID: (NSString *) quotedUID
 {
   NSString *sql;
 
   if ([jsonRepresentation length])
     sql = [NSString stringWithFormat: (@"UPDATE %@"
                                        @"     SET %@ = %@"
-                                       @"   WHERE %@ = '%@'"),
+                                       @"   WHERE %@ = %@"),
                     [tableURL gcsTableName],
                     fieldName,
                     jsonRepresentation,
-                    uidColumnName, [self uid]];
+                    uidColumnName, quotedUID];
   else
     sql = nil;
 
@@ -199,7 +203,7 @@ static const NSString *kCDefaultsLenKey = @"kCDefaultsLenKey";
   EOAdaptorChannel *channel;
   EOAdaptorContext *context;
   NSException *ex;
-  NSString *sql, *formattedValue;
+  NSString *sql, *formattedValue, *quotedUID;
   BOOL rc;
 
   rc = NO;
@@ -213,9 +217,11 @@ static const NSString *kCDefaultsLenKey = @"kCDefaultsLenKey";
         {
           formattedValue = [[context adaptor] formatValue: jsonRepresentation
                                              forAttribute: textColumn];
+          quotedUID = [[context adaptor] formatValue: [self uid]
+                                        forAttribute: textColumn];
           sql = ((defFlags.isNew)
-                 ? [self generateSQLForInsert: formattedValue]
-                 : [self generateSQLForUpdate: formattedValue]);
+                 ? [self generateSQLForInsert: formattedValue  quotedUID: quotedUID]
+                 : [self generateSQLForUpdate: formattedValue  quotedUID: quotedUID]);
 
           defFlags.ready = YES;
           ex = [channel evaluateExpressionX:sql];

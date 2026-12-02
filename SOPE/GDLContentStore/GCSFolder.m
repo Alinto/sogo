@@ -612,9 +612,10 @@ static GCSStringFormatter *stringFormatter = nil;
 {
   EOQualifier *qualifier;
 
-  qualifier
-    = [EOQualifier qualifierWithQualifierFormat:
-                     [NSString stringWithFormat: @"%@='%@'", field, value]];
+  // the value is a qualifier value, not part of the format
+  qualifier = [[[EOKeyValueQualifier alloc] initWithKey: field
+                                       operatorSelector: EOQualifierOperatorEqual
+                                                  value: value] autorelease];
 
   return [EOFetchSpecification
 	   fetchSpecificationWithEntityName: [self folderName]

@@ -22,6 +22,7 @@
 #import <NGExtensions/NSObject+Logs.h>
 #import <NGExtensions/NSNull+misc.h>
 
+#import <GDLAccess/EOAdaptor.h>
 #import <GDLAccess/EOAdaptorContext.h>
 #import <GDLAccess/EOAttribute.h>
 #import <GDLAccess/EOEntity.h>
@@ -40,6 +41,16 @@ static NSString *alarmsFolderURLString = nil;
 #warning GCSAlarmsFolder should share a common ancestor with GCSFolder
 
 @implementation GCSAlarmsFolder
+
+// a value quoted by the database adaptor, for an EOSQLQualifier format
+- (NSString *) _quoted: (NSString *) value
+                column: (NSString *) column
+               channel: (EOAdaptorChannel *) channel
+                entity: (EOEntity *) entity
+{
+  return [[[channel adaptorContext] adaptor] formatValue: value
+                                            forAttribute: [entity attributeNamed: column]];
+}
 
 + (void) initialize
 {
@@ -228,8 +239,9 @@ static NSString *alarmsFolderURLString = nil;
       entity = [self _storeTableEntityForChannel: tc];
       qualifier = [[EOSQLQualifier alloc] initWithEntity: entity
                                          qualifierFormat:
-                                            @"c_path='%@' AND c_name='%@'",
-                                          path, cname];
+                                            @"c_path=%@ AND c_name=%@",
+                                          [self _quoted: path  column: @"c_path"  channel: tc  entity: entity],
+                                          [self _quoted: cname  column: @"c_name"  channel: tc  entity: entity]];
       [qualifier autorelease];
 
       [context beginTransaction];
@@ -357,8 +369,9 @@ static NSString *alarmsFolderURLString = nil;
         {
           qualifier = [[EOSQLQualifier alloc] initWithEntity: entity
                                              qualifierFormat:
-                                                @"c_path='%@' AND c_name='%@'",
-                                              path, cname];
+                                                @"c_path=%@ AND c_name=%@",
+                                              [self _quoted: path  column: @"c_path"  channel: tc  entity: entity],
+                                              [self _quoted: cname  column: @"c_name"  channel: tc  entity: entity]];
           [qualifier autorelease];
           error = [tc updateRowX: newRecord describedByQualifier: qualifier];
         }
@@ -392,8 +405,9 @@ static NSString *alarmsFolderURLString = nil;
       entity = [self _storeTableEntityForChannel: tc];
       qualifier = [[EOSQLQualifier alloc] initWithEntity: entity
                                          qualifierFormat:
-                                            @"c_path='%@' AND c_name='%@'",
-                                          path, cname];
+                                            @"c_path=%@ AND c_name=%@",
+                                          [self _quoted: path  column: @"c_path"  channel: tc  entity: entity],
+                                          [self _quoted: cname  column: @"c_name"  channel: tc  entity: entity]];
       [qualifier autorelease];
       [context beginTransaction];
       error = [tc deleteRowsDescribedByQualifierX: qualifier];
