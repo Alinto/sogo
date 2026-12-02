@@ -28,6 +28,7 @@
 #import "NSArray+Utilities.h"
 #import "NSString+Utilities.h"
 #import "NSString+Crypto.h"
+#import "NSData+Crypto.h"
 #import "NSObject+Utilities.h"
 #import "SOGoSource.h"
 #import "SOGoSystemDefaults.h"
@@ -45,6 +46,7 @@ static const int kJwtDurationS = 600; // 10 minutes
 static const NSString *kUidKey = @"uid";
 static const NSString *kUsernameKey = @"username";
 static const NSString *kDomainKey = @"domain";
+static const NSString *kNonceKey = @"nonce";
 static const NSString *kPasswordRecoveryTokenKey = @"passwordRecoveryToken";
 static const NSString *kModeKey = @"mode";
 static const NSString *kSecretQuestionKey = @"secretQuestion";
@@ -1541,12 +1543,23 @@ static const NSString *kObfuscatedSecondaryEmailKey = @"obfuscatedSecondaryEmail
  */
 - (NSString *) generateAndSavePasswordRecoveryTokenWithUid: (NSString *) uid username: (NSString *) username domain:(NSString *) domain
 {
-  NSString *jwtToken;
+  NSString *jwtToken, *nonce;
   SOGoUserSettings *us;
+  NSData *random;
+
+  // Random value so that the token can't be predicted, even if the JWT secret is known
+  random = [NSData generateSaltForLength: 16 withPrintable: NO];
+  if ([random length] != 16)
+    {
+      [self errorWithFormat: @"Password recovery: unable to generate a random token for %@", uid];
+      return nil;
+    }
+  nonce = [NSData encodeDataAsHexString: random];
 
   us = [SOGoUserSettings settingsForUser: uid];
-  jwtToken = [[JWT sharedInstance] getJWTWithData: 
-                        [NSDictionary dictionaryWithObjectsAndKeys: uid, kUidKey, username, kUsernameKey, domain, kDomainKey, nil]
+  // The nonce comes first: domain may be nil and would end the list
+  jwtToken = [[JWT sharedInstance] getJWTWithData:
+                        [NSDictionary dictionaryWithObjectsAndKeys: nonce, kNonceKey, uid, kUidKey, username, kUsernameKey, domain, kDomainKey, nil]
                         andValidity: kJwtDurationS];
 
   [us setObject: jwtToken forKey: kPasswordRecoveryTokenKey];
