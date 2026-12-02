@@ -621,6 +621,8 @@ static NSArray *childRecordFields = nil;
 {
   GCSChannelManager *cm;
   EOAdaptorChannel *fc;
+  EOAdaptor *adaptor;
+  EOAttribute *attribute;
   NSURL *folderLocation;
   NSString *sql;
 
@@ -634,11 +636,16 @@ static NSArray *childRecordFields = nil;
   if (fc)
     {
 #warning GDLContentStore should provide methods for renaming folders
-      sql = [NSString stringWithFormat: (@"UPDATE %@ SET c_foldername = '%@'"
-                                         @" WHERE c_path = '%@'"),
+      // Let the adaptor quote the values: doubling the single quotes is not
+      // enough with MySQL, where a backslash escapes the next character.
+      adaptor = [[fc adaptorContext] adaptor];
+      attribute = [[EOAttribute new] autorelease];
+      [attribute setExternalType: @"varchar"];
+      sql = [NSString stringWithFormat: (@"UPDATE %@ SET c_foldername = %@"
+                                         @" WHERE c_path = %@"),
                       [folderLocation gcsTableName],
-                      [newName stringByReplacingString: @"'"  withString: @"''"],
-                      ocsPath];
+                      [adaptor formatValue: newName forAttribute: attribute],
+                      [adaptor formatValue: ocsPath forAttribute: attribute]];
       [fc evaluateExpressionX: sql];
       [cm releaseChannel: fc];
 //       sql = [sql stringByAppendingFormat:@" WHERE %@ = '%@'", 
