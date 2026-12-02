@@ -584,7 +584,12 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
   NSString *identifier, *nextCheck;
   NSTimeInterval nextCheckTime, timeNow;
 
-  identifier = [self->openIdClient stringByAppendingString: email];
+  if (![self->accessToken length])
+    return NO;
+
+  // The entry is bound to the token that was checked, not only to the email
+  identifier = [NSString stringWithFormat: @"%@%@:%@", self->openIdClient, email,
+                         [self->accessToken asSHA1String]];
 
   cache = [SOGoCache sharedCache];
   nextCheck = [cache userOpendIdSessionFromServer: identifier];
@@ -607,7 +612,11 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
   NSString *identifier, *nextCheck;
   NSTimeInterval nextCheckTime;
 
-  identifier    = [self->openIdClient stringByAppendingString: email];
+  if (![self->accessToken length])
+    return;
+
+  identifier    = [NSString stringWithFormat: @"%@%@:%@", self->openIdClient, email,
+                            [self->accessToken asSHA1String]];
   nextCheckTime = [[NSDate date] timeIntervalSince1970] + self->userTokenInterval;
   nextCheck     = [NSString stringWithFormat:@"%f", nextCheckTime];
 
