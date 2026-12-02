@@ -307,8 +307,13 @@ static const NSString *kJwtKey = @"jwt";
   /* this will always be set to something more or less useful by
    * [WOHttpTransaction applyAdaptorHeadersWithHttpRequest] */
   remoteHost = [request headerForKey:@"x-webobjects-remote-host"];
-  b = [auth checkLogin: username password: password domain: &domain
-		 perr: &err expire: &expire grace: &grace additionalInfo: &additionalLoginInformations useCache: NO];
+  // A login name never contains control characters: refuse it as a failed
+  // login, without asking the user sources
+  if ([username isKindOfClass: [NSString class]] && [username hasControlCharacters])
+    b = NO;
+  else
+    b = [auth checkLogin: username password: password domain: &domain
+                    perr: &err expire: &expire grace: &grace additionalInfo: &additionalLoginInformations useCache: NO];
   [self translateAdditionalLoginInformations: &additionalLoginInformations];
 
   loginSuccess = b
@@ -517,7 +522,9 @@ static const NSString *kJwtKey = @"jwt";
   else
     {
       [self logWithFormat: @"Login from '%@' for user '%@' might not have worked - password policy: %d  grace: %d  expire: %d  bound: %d",
-            remoteHost, username, err, grace, expire, b];
+            remoteHost,
+            ([username isKindOfClass: [NSString class]] ? [username asSafeLogString] : username),
+            err, grace, expire, b];
 
       response = [self _responseWithLDAPPolicyError: err additionalInfos: additionalLoginInformations];
     }
