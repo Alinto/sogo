@@ -317,7 +317,10 @@ unsigned char GetRruleMonthNum(unsigned char a, unsigned char b) {
                 {
                   data = nil;
                   filedata = MAPIFindProperty(&(tnef.MapiProperties), PROP_TAG(PT_BINARY, PR_BODY_HTML));
-                  if (filedata != MAPI_UNDEFINED)
+                  // a MAPI property can be present with a NULL data pointer; ytnef 2.1.2
+                  // then dereferences it (an NSData over a NULL buffer, and DecompressRTF reads p->data from
+                  // offset 0 before any NULL check). Treat a property with no data as absent.
+                  if (filedata != MAPI_UNDEFINED && filedata->data != NULL && filedata->size > 0)
                     {
                       partName = [NSString stringWithFormat: @"%s.html", tnef.subject.data];
                       data = [NSData dataWithBytes: filedata->data length: filedata->size];
@@ -325,7 +328,8 @@ unsigned char GetRruleMonthNum(unsigned char a, unsigned char b) {
                   else
                     {
                       filedata = MAPIFindProperty(&(tnef.MapiProperties), PROP_TAG(PT_BINARY, PR_RTF_COMPRESSED));
-                      if (filedata != MAPI_UNDEFINED)
+                      // DecompressRTF needs the 20-byte compressed-RTF header and reads p->data unconditionally
+                      if (filedata != MAPI_UNDEFINED && filedata->data != NULL && filedata->size >= 20)
                         {
                           buf.data = DecompressRTF(filedata, &(buf.size));
                           if (buf.data != NULL)
