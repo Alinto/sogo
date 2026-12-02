@@ -54,6 +54,10 @@
 - (NSString *) asSafeSQLString;
 - (NSString *) asSafeSQLLikeString;
 
+/* log values: control characters escaped as \r, \n, \t or \xNN */
+- (BOOL) hasControlCharacters;
+- (NSString *) asSafeLogString;
+
 /* Unicode safety */
 - (NSString *) safeString;
 - (NSString *) safeStringByEscapingXMLString;

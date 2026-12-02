@@ -787,6 +787,54 @@ static int cssEscapingCount;
   return [[self asSafeSQLString] stringByReplacingString: @"\%" withString: @"\\%"];
 }
 
+static inline BOOL _isControlCharacter (unichar c)
+{
+  return (c < 0x20 || (c >= 0x7f && c <= 0x9f));
+}
+
+- (BOOL) hasControlCharacters
+{
+  NSUInteger i, max;
+
+  max = [self length];
+  for (i = 0; i < max; i++)
+    if (_isControlCharacter ([self characterAtIndex: i]))
+      return YES;
+
+  return NO;
+}
+
+/* For values written to the log: a newline in a value would start a new,
+   forged log line. Control characters are written escaped instead. */
+- (NSString *) asSafeLogString
+{
+  NSMutableString *safe;
+  NSUInteger i, max;
+  unichar c;
+
+  if (![self hasControlCharacters])
+    return self;
+
+  max = [self length];
+  safe = [NSMutableString stringWithCapacity: max];
+  for (i = 0; i < max; i++)
+    {
+      c = [self characterAtIndex: i];
+      if (c == '\n')
+        [safe appendString: @"\\n"];
+      else if (c == '\r')
+        [safe appendString: @"\\r"];
+      else if (c == '\t')
+        [safe appendString: @"\\t"];
+      else if (_isControlCharacter (c))
+        [safe appendFormat: @"\\x%02x", c];
+      else
+        [safe appendFormat: @"%C", c];
+    }
+
+  return safe;
+}
+
 - (NSUInteger) countOccurrencesOfString: (NSString *) substring
 {
   NSRange matchRange, substrRange;
