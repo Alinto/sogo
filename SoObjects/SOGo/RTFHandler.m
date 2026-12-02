@@ -32,6 +32,13 @@
 #define ADVANCE_N(N) self->_bytes += (N); self->_current_pos += (N);
 #define REWIND self->_bytes--; self->_current_pos--;
 
+/* the parser walks _bytes looking for delimiters with no end check. The input is copied
+   into a buffer with RTF_PAD trailing NUL bytes (every isalpha/isdigit/strpbrk scan stops at a NUL), and every
+   loop that only stops at a delimiter also stops at the end of the real input (RTF_AT_END). */
+#define RTF_PAD 8
+#define RTF_AT_END (self->_current_pos >= self->_len)
+#define RTF_LEFT (self->_current_pos < self->_len ? (unsigned int) (self->_len - self->_current_pos) : 0)
+
 #define DEFAULT_CHARSET 1
 #define FONTNAME_LEN_MAX 100
 
@@ -545,9 +552,13 @@ static void _init_fontCws_table()
 {
   if ((self = [super init]))
     {
-      ASSIGN(_data, theData);
+      NSMutableData *padded;
+
+      padded = [NSMutableData dataWithData: theData];
+      [padded increaseLengthBy: RTF_PAD];   // zero-filled
+      ASSIGN(_data, padded);
       _bytes = (char *)[_data bytes];
-      _len = [_data length];
+      _len = [theData length];
       _current_pos = 0;
       if (_charsets == nil)
           _init_charsets_table();
@@ -705,7 +716,7 @@ static void _init_fontCws_table()
   colorTable = [[[RTFColorTable alloc] init] autorelease];
   colorDef = [[[RTFColorDef alloc] init] autorelease];
 
-  while (*_bytes != '}')
+  while (!RTF_AT_END && *_bytes != '}')
     {
       if (*_bytes == ';')
         {
@@ -873,6 +884,8 @@ static void _init_fontCws_table()
               // we assume this is the fontname
               unsigned int fontnameLen;
               const char *delim = strpbrk(_bytes, ";{}\\");
+              if (delim && delim - _bytes > (long) RTF_LEFT)
+                delim = NULL;  // only the padding holds a delimiter
               if (delim == NULL)
                 {
                   // no delimiter found, we skip to next characters
@@ -902,7 +915,7 @@ static void _init_fontCws_table()
           ADVANCE;
         }
 
-    } while (level > 0);
+    } while (level > 0 && !RTF_AT_END);
 
   return fontTable;
 }
@@ -928,7 +941,7 @@ static void _init_fontCws_table()
         }
      ADVANCE;
 
-   } while (count != 0);
+   } while (count != 0 && !RTF_AT_END);
 }
 
 - (void) parseIgnoringEverything
@@ -952,6 +965,8 @@ static void _init_fontCws_table()
                                            freeWhenDone: NO];
               [s autorelease];
               binary_size = [s intValue];
+              if (binary_size > RTF_LEFT)   // \binN larger than what is left (or negative)
+                binary_size = RTF_LEFT;
               ADVANCE_N(binary_size);
             }
         }
@@ -960,7 +975,7 @@ static void _init_fontCws_table()
       if (*_bytes == '}') count--;
       ADVANCE;
     }
-  while (count > 0);
+  while (count > 0 && !RTF_AT_END);
 }
 
 //
@@ -1093,15 +1108,41 @@ inline static void parseF(RTFHandler *self, BOOL hasArg, int arg, RTFFormattingO
   free(v);
 }
 
+/* back up to the "{" that opens the group of control word cw ("{\\" + cw), without leaving
+   the buffer, and keep _current_pos consistent with _bytes. */
+static int rewindToGroupStart(RTFHandler *self, const char *cw)
+{
+  const char *base = (const char *) [self->_data bytes];
+  const char *p = cw - 2;
+  int resume = self->_current_pos;   // just after the control word
+
+  if (p < base)
+    p = base;
+  self->_bytes = p;
+  self->_current_pos = (int) (p - base);
+  return resume;
+}
+
+/* after the group parser and its REWIND: never end up before the control word we started from, or the main loop
+   would parse the same control word forever */
+static void ensureProgress(RTFHandler *self, int resume)
+{
+  if (self->_current_pos < resume)
+    {
+      self->_bytes += resume - self->_current_pos;
+      self->_current_pos = resume;
+    }
+}
+
 inline static void parseFontTableWrapper(RTFHandler *self, const char * cw, RTFFontTable **fontTable)
 {
   // We rewind our buffer so we start at the beginning of {\fonttbl...
-  self->_bytes = cw-2;
-  self->_current_pos -= 9;  // Length: {\fonttbl
+  int resume = rewindToGroupStart(self, cw);  // {\fonttbl: was _bytes = cw-2; _current_pos -= 9
   *fontTable = [self parseFontTable];
 
   // We go back 1 byte in order to end our section properly ('}' character)
   REWIND;
+  ensureProgress(self, resume);
 }
 
 inline static void parseI(RTFHandler *self, BOOL hasArg, int arg, RTFFormattingOptions *formattingOptions)
@@ -1127,10 +1168,10 @@ inline static void parsePar(RTFHandler *self)
 
 inline static void parsePictureWrapper(RTFHandler *self, const char * cw)
 {
-  self->_bytes = cw-2;
-  self->_current_pos -= 6;  // Length: {\pict
+  int resume = rewindToGroupStart(self, cw);  // {\pict: was _bytes = cw-2; _current_pos -= 6
   [self parsePicture];
   REWIND;
+  ensureProgress(self, resume);
 }
 
 // same implementation that /par
@@ -1157,10 +1198,10 @@ inline static void parseStrike(RTFHandler *self, BOOL hasArg, int arg, RTFFormat
 
 inline static void parseStyleSheetWrapper(RTFHandler *self, const char * cw)
 {
-  self->_bytes = cw-2;
-  self->_current_pos -= 12;  // Length: {\stylesheet
+  int resume = rewindToGroupStart(self, cw);  // {\stylesheet: was _bytes = cw-2; _current_pos -= 12
   [self parseStyleSheet];
   REWIND;
+  ensureProgress(self, resume);
 }
 
 inline static void parseTab(RTFHandler *self)
@@ -1268,7 +1309,7 @@ inline static void parseUl(RTFHandler *self, BOOL hasArg, int arg, RTFFormatting
               b2 = ADVANCE;
 
               tmp = (isdigit(*b1) ? *b1 - 48 : toupper(*b1) - 55);
-              if (tmp < 0 || tmp > 16)
+              if (tmp < 0 || tmp > 15)   // was > 16, so 'G' indexed past the 256-entry charset table
                 {
                   // Incorrect first hexadecimal character. Skipping.
                   continue;
@@ -1276,7 +1317,7 @@ inline static void parseUl(RTFHandler *self, BOOL hasArg, int arg, RTFFormatting
               index = tmp*16;
 
               tmp = (isdigit(*b2) ? *b2 - 48 : toupper(*b2) - 55);
-              if (tmp < 0 || tmp > 16)
+              if (tmp < 0 || tmp > 15)
                 {
                   // Incorrect second hexadecimal character. Skipping.
                   continue;

@@ -303,4 +303,25 @@
                  againstExpectedHTML: expected];
 }
 
+/* input that ends inside a control word, a group or a \binN block, or uses a non-hex
+   escape, must parse without reading past the end of the data (run under ASan by a fuzzer, which also
+   replays these as regress-* inputs). */
+- (void) test_truncated_input_stays_in_bounds
+{
+  const char *inputs[] = { "\\", "{\\rtf1 \\fs20", "{\\rtf1 \\b", "\\fonttbl", "\\pict", "\\stylesheet",
+                           "{\\rtf1 {\\fonttbl{\\f0 Arial", "{\\rtf1 {\\*\\x \\bin999999 ab",
+                           "{\\rtf1 {\\colortbl\\red", "{\\rtf1 \\'GG\\'G", "{\\rtf1 \\'", NULL };
+  int i;
+
+  for (i = 0; inputs[i]; i++)
+    {
+      NSData *rtf = [NSData dataWithBytes: inputs[i] length: strlen (inputs[i])];
+      RTFHandler *handler = [[RTFHandler alloc] initWithData: rtf];
+      [handler parse];   // the result may be nil (not RTF); reading out of bounds is the failure (ASan)
+      NSString *message = [NSString stringWithFormat: @"input %d parsed", i];
+      testWithMessage(YES, message);
+      [handler release];
+    }
+}
+
 @end
