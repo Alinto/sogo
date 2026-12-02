@@ -3121,6 +3121,17 @@ void handle_eas_terminate(int signum)
       query = [(id)freeTextElement textValue];
       greaterThanQualifier = nil;
 
+      // the text is a qualifier value, never part of the format; SOPE encodes it for IMAP.
+      // Control characters refuse the search (Status 2 for the store).
+      {
+        NSUInteger i, n = [query length];
+        for (i = 0; i < n; i++)
+          {
+            unichar c = [query characterAtIndex: i];
+            if (c < 0x20 || c == 0x7F)
+              return nil;
+          }
+      }
       if (!query)
         return nil;
 
@@ -3137,10 +3148,10 @@ void handle_eas_terminate(int signum)
       notDeleted = [EOQualifier qualifierWithQualifierFormat: @"(not (flags = %@))", @"deleted"];
 
       if ([[SOGoSystemDefaults sharedSystemDefaults] easSearchInBody]) {
-         searchQualifier = [EOQualifier qualifierWithQualifierFormat: [NSString stringWithFormat: @"(%@ doesContain: '%@')", @"text", query]];
+         searchQualifier = [EOQualifier qualifierWithQualifierFormat: @"(text doesContain: %@)", query];
       } else {
-         subjectQualifier = [EOQualifier qualifierWithQualifierFormat: [NSString stringWithFormat: @"(%@ doesContain: '%@')", @"subject", query]];
-         senderQualifier = [EOQualifier qualifierWithQualifierFormat: [NSString stringWithFormat: @"(%@ doesContain: '%@')", @"from", query]];
+         subjectQualifier = [EOQualifier qualifierWithQualifierFormat: @"(subject doesContain: %@)", query];
+         senderQualifier = [EOQualifier qualifierWithQualifierFormat: @"(from doesContain: %@)", query];
          searchQualifier = [[EOOrQualifier alloc] initWithQualifiers: subjectQualifier, senderQualifier, nil];
       }
 
@@ -3209,7 +3220,13 @@ void handle_eas_terminate(int signum)
 
   if (!qualifier)
     {
-      [theResponse setStatus: 500];
+      // MS-ASCMD Search, Store Status 2: one of the search parameters is invalid
+      s = [NSMutableString string];
+      [s appendString: @"<?xml version=\"1.0\" encoding=\"utf-8\"?>"];
+      [s appendString: @"<!DOCTYPE ActiveSync PUBLIC \"-//MICROSOFT//DTD ActiveSync//EN\" \"http://www.microsoft.com/\">"];
+      [s appendString: @"<Search xmlns=\"Search:\"><Status>1</Status><Response><Store><Status>2</Status></Store></Response></Search>"];
+      d = [[s dataUsingEncoding: NSUTF8StringEncoding] xml2wbxml];
+      [theResponse setContent: d];
       return;
     }
 

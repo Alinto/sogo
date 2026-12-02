@@ -472,9 +472,43 @@
   return sort;
 }
 
-- (NSString *)sanitizeFilterString:(NSString *)str
+// client values of a search filter are arguments of the qualifier format, never part of it. SOPE
+// encodes them for IMAP. Keys and operators do go in the format, so they are restricted to what they can be.
+- (NSString *) filterText: (id) value
 {
-  return [str stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+  NSUInteger i, n;
+
+  if (![value isKindOfClass: [NSString class]])
+    return nil;
+  n = [value length];
+  for (i = 0; i < n; i++)
+    {
+      unichar c = [value characterAtIndex: i];
+      if (c < 0x20 || c == 0x7F)
+        return nil;
+    }
+  return value;
+}
+
+- (NSString *) filterKey: (id) value
+{
+  NSUInteger i, n;
+
+  if (![value isKindOfClass: [NSString class]])
+    return nil;
+  n = [value length];
+  for (i = 0; i < n; i++)
+    {
+      unichar c = [value characterAtIndex: i];
+      if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '-'))
+        return nil;
+    }
+  return n ? value : nil;
+}
+
+- (NSString *) filterOperator: (id) value
+{
+  return [[NSArray arrayWithObjects: @">", @"<", @">=", @"<=", @"=", nil] containsObject: value] ? value : nil;
 }
 
 - (EOQualifier *) searchQualifier
@@ -484,7 +518,7 @@
   NSDictionary *sortingAttributes, *content, *filter;
   NSArray *filters, *labels, *searchInputSplit, *flags;
   NSString *searchBy, *searchInput, *searchString, *match, *label, *operator, *sizeUnit, *dateFrom, *dateTo;
-  NSMutableArray *qualifiers, *searchArray, *labelQualifiers;
+  NSMutableArray *qualifiers, *searchArray, *labelQualifiers, *searchArguments;
   NSNumberFormatter *formatter;
   NSNumber *size;
   BOOL unseenOnly, flaggedOnly;
@@ -509,120 +543,107 @@
         for (i = 0; i < max; i++)
         {
           filter = [filters objectAtIndex:i];
-          searchBy = [self sanitizeFilterString: [filter objectForKey: @"searchBy"]];
-          searchInput = [self sanitizeFilterString:[filter objectForKey: @"searchInput"]];
-          
+          searchBy = [self filterKey: [filter objectForKey: @"searchBy"]];
+          searchInput = [self filterText: [filter objectForKey: @"searchInput"]];
+          searchArguments = [NSMutableArray array];
+          searchString = nil;
+
           if (searchBy && searchInput)
             {
               // Size
               if ([searchBy isEqualToString: @"size"]) {
-                operator = [filter objectForKey: @"operator"];
+                operator = [self filterOperator: [filter objectForKey: @"operator"]];
                 sizeUnit = [filter objectForKey: @"sizeUnit"];
                 formatter = [[NSNumberFormatter alloc] init];
                 formatter.numberStyle = NSNumberFormatterDecimalStyle;
                 size = [formatter numberFromString: searchInput];
                 [formatter release];
-                if ([[sizeUnit lowercaseString] isEqualToString: @"kb"]) {
-                  size = [NSNumber numberWithLongLong: [size longLongValue] * 1024];
-                } else if ([[sizeUnit lowercaseString] isEqualToString: @"mb"]) {
-                  size = [NSNumber numberWithLongLong: [size longLongValue]  * 1024 * 1024];
-                } else if ([[sizeUnit lowercaseString] isEqualToString: @"gb"]) {
-                  size = [NSNumber numberWithLongLong: [size longLongValue] * 1024 * 1024 * 1024];
+                if ([sizeUnit isKindOfClass: [NSString class]]) {
+                  if ([[sizeUnit lowercaseString] isEqualToString: @"kb"]) {
+                    size = [NSNumber numberWithLongLong: [size longLongValue] * 1024];
+                  } else if ([[sizeUnit lowercaseString] isEqualToString: @"mb"]) {
+                    size = [NSNumber numberWithLongLong: [size longLongValue]  * 1024 * 1024];
+                  } else if ([[sizeUnit lowercaseString] isEqualToString: @"gb"]) {
+                    size = [NSNumber numberWithLongLong: [size longLongValue] * 1024 * 1024 * 1024];
+                  }
                 }
-                
-                searchString = [NSString stringWithFormat: @"(%@ %@ %@)", searchBy, operator, [size stringValue]];
+
+                if (operator && size)
+                  searchString = [NSString stringWithFormat: @"(size %@ %@)", operator, [size stringValue]];
               } else if ([searchBy isEqualToString: @"date"]) {
                 // Date
-                operator = [filter objectForKey: @"operator"];
-                searchString = [NSString stringWithFormat: @"(%@ %@ (NSCalendarDate)\"%@\")", searchBy, operator, searchInput];
+                operator = [self filterOperator: [filter objectForKey: @"operator"]];
+                if (operator) {
+                  searchString = [NSString stringWithFormat: @"(date %@ (NSCalendarDate)%%@)", operator];
+                  [searchArguments addObject: searchInput];
+                }
               } else if ([searchBy isEqualToString: @"date_between"]) {
                 // Date between
-                dateFrom = [filter objectForKey: @"dateFrom"];
-                dateTo = [filter objectForKey: @"dateTo"];
-                searchString = [NSString stringWithFormat: @"(date >= (NSCalendarDate)\"%@\" AND date <= (NSCalendarDate)\"%@\")", dateFrom, dateTo];
+                dateFrom = [self filterText: [filter objectForKey: @"dateFrom"]];
+                dateTo = [self filterText: [filter objectForKey: @"dateTo"]];
+                if (dateFrom && dateTo) {
+                  searchString = @"(date >= (NSCalendarDate)%@ AND date <= (NSCalendarDate)%@)";
+                  [searchArguments addObject: dateFrom];
+                  [searchArguments addObject: dateTo];
+                }
               } else if ([searchBy isEqualToString: @"attachment"]) {
                 // Attachment
-                searchString = [NSString stringWithFormat: @"(text = 'attachment;') AND (text = 'filename')"];
+                searchString = @"(text = 'attachment;') AND (text = 'filename')";
               } else if ([searchBy isEqualToString: @"favorite"]) {
                 // Favorite
                 flaggedOnly = YES;
               } else if ([searchBy isEqualToString: @"unseen"]) {
                 // Unseen
                 unseenOnly = YES;
-              } else if ([searchBy isEqualToString: @"contains"]) {
-                // Contains
-                // Split on space to check each word
-                searchInput = [searchInput stringByReplacingOccurrencesOfString:@"'" withString:@"\\'"];
-                searchInputSplit = [searchInput componentsSeparatedByString:@" "];
-                if ([searchInputSplit count] > 1) {
-                  searchString = @"(";
-                  j = 0;
-                  for (searchInput in searchInputSplit) {
-                    if (j > 0) {
-                      searchString = [NSString stringWithFormat: @"%@ OR", searchString];
-                    }
-                    
-                    searchString = [NSString stringWithFormat: @"%@ (subject doesContain: '%@' OR body doesContain: '%@' OR text = 'filename=*%@*')", 
-                    searchString, searchInput, searchInput, searchInput];
-                    j++;
-                  }
-                  searchString = [NSString stringWithFormat: @"%@)", searchString];
-                } else {
-                  searchString = [NSString stringWithFormat: @"(subject doesContain: '%@' OR body doesContain: '%@' OR text = 'filename=*%@*')", 
-                    searchInput, searchInput, searchInput];
-                }
-              } else if ([searchBy isEqualToString: @"not_contains"]) {
-                // Not contains
-                searchInput = [searchInput stringByReplacingOccurrencesOfString:@"'" withString:@"\\'"];
-                searchString = [NSString stringWithFormat: @"(NOT (subject doesContain: '%@') AND NOT (body doesContain: '%@'))", 
-                searchInput, searchInput];
+              } else if ([searchBy isEqualToString: @"contains"] || [searchBy isEqualToString: @"not_contains"]) {
+                // Contains / not contains: every word, as separate values
+                BOOL contains = [searchBy isEqualToString: @"contains"];
 
-                // Split on space to check each word
-                searchInput = [searchInput stringByReplacingOccurrencesOfString:@"'" withString:@"\\'"];
                 searchInputSplit = [searchInput componentsSeparatedByString:@" "];
-                if ([searchInputSplit count] > 1) {
-                  searchString = @"(";
-                  j = 0;
-                  for (searchInput in searchInputSplit) {
-                    if (j > 0) {
-                      searchString = [NSString stringWithFormat: @"%@ AND", searchString];
-                    }
-                    
-                    searchString = [NSString stringWithFormat: @"%@ (NOT (subject doesContain: '%@') AND NOT (body doesContain: '%@'))", 
-                    searchString, searchInput, searchInput];
-                    j++;
+                searchString = @"(";
+                for (j = 0; j < [searchInputSplit count]; j++) {
+                  searchInput = [searchInputSplit objectAtIndex: j];
+                  if (j > 0)
+                    searchString = [searchString stringByAppendingString: contains ? @" OR" : @" AND"];
+                  if (contains) {
+                    searchString = [searchString stringByAppendingString: @" (subject doesContain: %@ OR body doesContain: %@ OR text = %@)"];
+                    [searchArguments addObject: searchInput];
+                    [searchArguments addObject: searchInput];
+                    [searchArguments addObject: [NSString stringWithFormat: @"filename=*%@*", searchInput]];
+                  } else {
+                    searchString = [searchString stringByAppendingString: @" (NOT (subject doesContain: %@) AND NOT (body doesContain: %@))"];
+                    [searchArguments addObject: searchInput];
+                    [searchArguments addObject: searchInput];
                   }
-                  searchString = [NSString stringWithFormat: @"%@)", searchString];
-                } else {
-                  searchString = [NSString stringWithFormat: @"(NOT (subject doesContain: '%@') AND NOT (body doesContain: '%@'))", 
-                    searchInput, searchInput];
                 }
-                } else if ([searchBy isEqualToString: @"flags"]) {
+                searchString = [searchString stringByAppendingString: @")"];
+              } else if ([searchBy isEqualToString: @"flags"]) {
                 // Flags
                 flags = [filter objectForKey: @"flags"];
-                if (flags && [flags count] > 0) {
+                if ([flags isKindOfClass: [NSArray class]] && [flags count] > 0) {
                   searchString = @"(";
-                  
                   for (j = 0 ; j < [flags count] ; j++) {
-                    if (j > 0)
-                      searchString = [NSString stringWithFormat: @"%@ AND", searchString];
-                    searchString = [NSString stringWithFormat: @"%@ (flags = '%@')", 
-                                      searchString, 
-                                      [[flags objectAtIndex: j] stringByReplacingOccurrencesOfString: @"_$" withString:@"$"]];
+                    NSString *flag = [self filterText: [flags objectAtIndex: j]];
+                    if (!flag)
+                      continue;
+                    if ([searchArguments count] > 0)
+                      searchString = [searchString stringByAppendingString: @" AND"];
+                    searchString = [searchString stringByAppendingString: @" (flags = %@)"];
+                    [searchArguments addObject: [flag stringByReplacingOccurrencesOfString: @"_$" withString:@"$"]];
                   }
-                  searchString = [NSString stringWithFormat: @"%@)", searchString];
+                  searchString = [searchArguments count] ? [searchString stringByAppendingString: @")"] : nil;
                 }
               } else {
                 // Others
-                searchString = [NSString stringWithFormat: @"(%@ doesContain: '%@')", searchBy, searchInput];
+                searchString = [NSString stringWithFormat: @"(%@ doesContain: %%@)", searchBy];
+                [searchArguments addObject: searchInput];
               }
 
-              if ([[filter objectForKey: @"negative"] boolValue])
+              if (searchString && [[filter objectForKey: @"negative"] boolValue])
                 searchString = [NSString stringWithFormat: @"(not %@)", searchString];
-              
 
               if (searchString && [searchString length] > 0) {
-                searchQualifier = [EOQualifier qualifierWithQualifierFormat: searchString];
+                searchQualifier = [EOQualifier qualifierWithQualifierFormat: searchString  arguments: searchArguments];
                 if (searchQualifier)
                   [searchArray addObject: searchQualifier];
               }
