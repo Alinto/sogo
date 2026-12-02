@@ -645,10 +645,15 @@ static NSString *_sanitizeHtmlForDisplay(NSString *content)
               else
                 value = [_attributes valueAtIndex: count];
               
+              // libxml2 gives the value already encoded, except the content of
+              // "<!-- -->", so a raw < or > must be encoded here: inside elements
+              // such as <textarea>, the browser would read "</textarea>" as a tag.
               if (!skipAttribute)
                 [resultPart appendFormat: @" %@=\"%@\"",
-                            name, [value stringByReplacingString: @"\""
-                                                  withString: @""]];
+                            name, [[[value stringByReplacingString: @"\""
+                                                        withString: @""]
+                                     stringByReplacingString: @"<" withString: @"&lt;"]
+                                    stringByReplacingString: @">" withString: @"&gt;"]];
             }
           
           if ([VoidTags containsObject: lowerName])
@@ -936,6 +941,12 @@ static NSString *_styleElementsForCSS (NSString *css)
           start = i + 1;
         }
     }
+
+  // The CSS is written inside <style>: escape '<' (CSS escape \3c) so that it
+  // can never contain "</style>", whatever the sanitizing above left in it.
+  // Done after the rules are sorted, so that it doesn't change the sorting.
+  [safeCSS replaceString: @"<" withString: @"\\3c "];
+  [unsafeCSS replaceString: @"<" withString: @"\\3c "];
 
   elements = [NSMutableString string];
   if ([safeCSS length])

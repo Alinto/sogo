@@ -154,7 +154,7 @@ static int cssEscapingCount;
   NSMutableArray *newRanges;
   NSRange matchRange, currentUrlRange, rest;
   NSRange *rangePtr;
-  NSString *urlText, *newUrlText;
+  NSString *urlText, *newUrlText, *safeUrlText;
   unsigned int length, matchLength, offset;
 
   newRanges = [NSMutableArray array];
@@ -187,9 +187,11 @@ static int cssEscapingCount;
       //If we try to detect mail, check if the first char is @, meaning this is not an email
       if([prefix isEqualToString: @"mailto:"] && [urlText characterAtIndex: 0] == '@')
         continue;
+      // The text is HTML-escaped by the callers, except '"': it would end href="..."
+      safeUrlText = [urlText stringByReplacingString: @"\"" withString: @"&quot;"];
       newUrlText = [NSString stringWithFormat: @"<a rel=\"noopener\" href=\"%@%@\">%@</a>",
                           ([urlText hasPrefix: prefix]? @"" : prefix),
-                             urlText, urlText];
+                             safeUrlText, safeUrlText];
       [selfCopy replaceCharactersInRange: *rangePtr
                               withString: newUrlText];
       offset += ([newUrlText length] - [urlText length]);

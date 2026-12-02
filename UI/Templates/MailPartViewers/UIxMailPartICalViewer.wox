@@ -177,7 +177,7 @@
 	  </var:if>
 	  <var:if condition="isReplySenderAnAttendee">
 	    <var:if condition="canOriginalEventBeUpdated">
-              <p>
+              <p ng-non-bindable="">
                 <var:string label:value="Status Update" />:
                 <i><var:string label:value="$inReplyAttendee.partStatWithDefault" /></i>,
 	        <var:string label:value="was" />
