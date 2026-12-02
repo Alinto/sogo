@@ -798,6 +798,12 @@ static Class iCalEventK = nil;
       addObject: [NSString stringWithFormat: @"c_title isCaseInsensitiveLike: '*%@*'",
                            [title asSafeSQLLikeString]]];
 
+  // this ends up in a qualifier format. A component name is letters only; anything else matches
+  // nothing.
+  if (component && [component rangeOfCharacterFromSet:
+                     [[NSCharacterSet letterCharacterSet] invertedSet]].location != NSNotFound)
+    return [NSArray array];
+
   if (component)
     {
       if ([component isEqualToString: @"vtodo"] && ![self showCalendarTasks])
@@ -827,8 +833,16 @@ static Class iCalEventK = nil;
       else
         qualifier = nil;
 
-      /* fetch non-recurrent apts first */
-      records = [folder fetchFields: fields matchingQualifier: qualifier];
+      /* A where that can't be parsed must not become "no qualifier": that
+         would fetch everything, without the privacy filter. */
+      if ([baseWhere count] > 0 && !qualifier)
+        {
+          [self errorWithFormat: @"Unable to parse the fetch qualifier: %@", where];
+          records = [NSArray array];
+        }
+      else
+        /* fetch non-recurrent apts first */
+        records = [folder fetchFields: fields matchingQualifier: qualifier];
     }
   else
     records = [NSArray array];
@@ -1984,6 +1998,11 @@ firstInstanceCalendarDateRange: (NGCalendarDateRange *) fir
   if ([value length])
     {
       if ([value isEqualToString: @"NULL"])
+        filterString = [NSString stringWithFormat: @"(%@ = '')", key];
+      // this ends up in a qualifier format, which has no escape for these. Such a value matches
+      // nothing, as no stored value is empty.
+      else if ([value rangeOfCharacterFromSet:
+                 [NSCharacterSet characterSetWithCharactersInString: @"'\\\"%"]].location != NSNotFound)
         filterString = [NSString stringWithFormat: @"(%@ = '')", key];
       else
         filterString
