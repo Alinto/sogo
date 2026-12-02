@@ -1042,7 +1042,7 @@
     angular.extend(this, this.$shadowData);
     this.$shadowData = this.$omit();
     this.account = account;
-    if (options && options.unseenCount) {
+    if (options && angular.isDefined(options.unseenCount)) {
       this.unseenCount = options.unseenCount;
       delete options["unseenCount"];
     }
