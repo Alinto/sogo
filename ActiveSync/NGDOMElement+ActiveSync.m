@@ -94,13 +94,28 @@ static NSArray *considerAsSameArray = nil;
 // </Attendees>
 //
 
+// the recursion below calls itself twice per level for an element with other children
+// beside its first (the inner-element scan, then the whole element again), so the work doubles with every level:
+// a 30-deep ApplicationData chain took a worker to ~300 MB, 32 past SxVMemLimit, 38 crashed it (stack overflow
+// once allocation failed). Real ApplicationData is a few levels deep (Attendees/Attendee, Exceptions/Exception,
+// Recurrence); deeper input is dropped.
+#define APPLICATIONDATA_MAX_DEPTH 8
+
 - (NSDictionary *) applicationData
+{
+  return [self _applicationDataAtDepth: 0];
+}
+
+- (NSDictionary *) _applicationDataAtDepth: (int) depth
 {
   NSMutableDictionary *data;
   id <DOMNodeList> children;
   id <DOMElement> element;
   int i, count;
   
+  if (depth > APPLICATIONDATA_MAX_DEPTH)
+    return [NSDictionary dictionary];
+
   if (!asElementArray)
     asElementArray = [[NSArray alloc] initWithObjects: @"Attendee", @"Category", @"Exception", @"Add", @"Delete", nil];
 
@@ -194,7 +209,7 @@ the result is a NSDictionary ie. Add = { }; Delete = { }; the dictionary would c
                           if ([(id)innerElement isTextNode])
                             [innerElements addObject: [(NGDOMElement *)innerElement textValue]];
                           else
-                            [innerElements addObject: [(NGDOMElement *)innerElement applicationData]];
+                            [innerElements addObject: [(NGDOMElement *)innerElement _applicationDataAtDepth: depth + 1]];
                         }
                       else
                         {
@@ -208,7 +223,7 @@ the result is a NSDictionary ie. Add = { }; Delete = { }; the dictionary would c
                 value = innerElements;
               else
                 {
-                  value = [(NGDOMElement *)element applicationData];
+                  value = [(NGDOMElement *)element _applicationDataAtDepth: depth + 1];
                   
                   // Don't set empty values like Foo = {}
                   if (![value count])
