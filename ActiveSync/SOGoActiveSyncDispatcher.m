@@ -360,6 +360,33 @@ void handle_eas_terminate(int signum)
 }
 
 //
+// A folder with an empty name makes every later FolderSync of the account fail,
+// and a control character in a mail folder name would be sent as is to IMAP.
+// Such a name is answered with Status 10 (malformed request).
+//
+- (BOOL) _refuseFolderDisplayName: (NSString *) theDisplayName
+                       forCommand: (NSString *) theCommand
+                       inResponse: (WOResponse *) theResponse
+{
+  NSMutableString *s;
+
+  if ([[theDisplayName stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]] length]
+      && ![theDisplayName hasControlCharacters])
+    return NO;
+
+  s = [NSMutableString string];
+  [s appendString: @"<?xml version=\"1.0\" encoding=\"utf-8\"?>"];
+  [s appendString: @"<!DOCTYPE ActiveSync PUBLIC \"-//MICROSOFT//DTD ActiveSync//EN\" \"http://www.microsoft.com/\">"];
+  [s appendFormat: @"<%@ xmlns=\"FolderHierarchy:\">", theCommand];
+  [s appendFormat: @"<Status>%d</Status>", 10];
+  [s appendFormat: @"</%@>", theCommand];
+
+  [theResponse setContent: [[s dataUsingEncoding: NSUTF8StringEncoding] xml2wbxml]];
+
+  return YES;
+}
+
+//
 //
 //
 - (void) processFolderCreate: (id <DOMElement>) theDocumentElement
@@ -376,6 +403,9 @@ void handle_eas_terminate(int signum)
   displayName = [[(id)[theDocumentElement getElementsByTagName: @"DisplayName"] lastObject] textValue];
   type = [[[(id)[theDocumentElement getElementsByTagName: @"Type"] lastObject] textValue] intValue];
   userFolder = [[context activeUser] homeFolderInContext: context];
+
+  if ([self _refuseFolderDisplayName: displayName  forCommand: @"FolderCreate"  inResponse: theResponse])
+    return;
 
   // See 2.2.3.170.2 Type (FolderCreate) - http://msdn.microsoft.com/en-us/library/gg675445(v=exchg.80).aspx
   // We support the following types:
@@ -643,13 +673,16 @@ void handle_eas_terminate(int signum)
 
   SOGoMicrosoftActiveSyncFolderType folderType;
 
+  displayName = [[(id)[theDocumentElement getElementsByTagName: @"DisplayName"] lastObject] textValue];
+  if ([self _refuseFolderDisplayName: displayName  forCommand: @"FolderUpdate"  inResponse: theResponse])
+    return;
+
   serverId = [[[(id)[theDocumentElement getElementsByTagName: @"ServerId"] lastObject] textValue] realCollectionIdWithFolderType: &folderType];
 
   nameInCache = [NSString stringWithFormat: @"folder%@", serverId];
 
   serverId = [self globallyUniqueIDToIMAPFolderName: serverId  type: folderType];
   parentId = [[(id)[theDocumentElement getElementsByTagName: @"ParentId"] lastObject] textValue];
-  displayName = [[(id)[theDocumentElement getElementsByTagName: @"DisplayName"] lastObject] textValue];
 
   userFolder = [[context activeUser] homeFolderInContext: context];
 
