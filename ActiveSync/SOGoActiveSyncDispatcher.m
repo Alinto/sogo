@@ -2171,8 +2171,14 @@ void handle_eas_terminate(int signum)
 
           client = [[currentCollection imap4Connection] client];
           [client select: srcFolderId];
-          response = [client copyUid: [srcMessageId intValue]
-                            toFolder: [NSString stringWithFormat: @"/%@", dstFolderId]];
+          // The id is sent as is in UID STORE below: anything but a UID (e.g. the
+          // sequence set "5:*") would flag and expunge other messages. Such an id
+          // names no message and goes to the "not found" answer.
+          if ([srcMessageId isActiveSyncMailUID])
+            response = [client copyUid: [srcMessageId intValue]
+                              toFolder: [NSString stringWithFormat: @"/%@", dstFolderId]];
+          else
+            response = nil;
 
           // We extract the destionation message id
           dstMessageId = nil;

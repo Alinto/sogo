@@ -883,6 +883,12 @@ FIXME
           else
             serverId = easId;
 
+          // A mail id is an IMAP UID; anything else (e.g. the sequence set "5:*")
+          // would delete other messages. Such an id names no message: skip it, as
+          // for a message that is not found.
+          if (theFolderType == ActiveSyncMailFolder && ![serverId isActiveSyncMailUID])
+            continue;
+
           sogoObject = [theCollection lookupName: [serverId sanitizedServerIdWithType: theFolderType]
                                        inContext: context
                                          acquire: NO];
