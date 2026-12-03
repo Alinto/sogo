@@ -2858,8 +2858,27 @@ void handle_eas_terminate(int signum)
       startDate = [[[(id)[theDocumentElement getElementsByTagName: @"StartTime"] lastObject] textValue] calendarDate];
       startdate = [startDate timeIntervalSince1970];
 
-      endDate = [[[(id)[theDocumentElement getElementsByTagName: @"EndTime"] lastObject] textValue] calendarDate];
+      // MS-ASCMD 2.2.3.61.1 - no EndTime means StartTime + 7 days; an invalid StartTime or
+      // EndTime, an EndTime before StartTime + 30 min, or a span over 42 days is answered Status 5.
+      // Without this, the unsigned difference below wrapped for an EndTime before StartTime (or an
+      // unparsable one), and one request built millions of 30-minute slots.
+      if (![(id)[theDocumentElement getElementsByTagName: @"EndTime"] count])
+        endDate = [startDate dateByAddingYears: 0  months: 0  days: 7  hours: 0  minutes: 0  seconds: 0];
+      else
+        endDate = [[[(id)[theDocumentElement getElementsByTagName: @"EndTime"] lastObject] textValue] calendarDate];
       enddate = [endDate timeIntervalSince1970];
+
+      if (!startDate || !endDate || [endDate timeIntervalSinceDate: startDate] < 30 * 60 ||
+          [endDate timeIntervalSinceDate: startDate] > 42 * 86400)
+        {
+          s = [NSMutableString string];
+          [s appendString: @"<?xml version=\"1.0\" encoding=\"utf-8\"?>"];
+          [s appendString: @"<!DOCTYPE ActiveSync PUBLIC \"-//MICROSOFT//DTD ActiveSync//EN\" \"http://www.microsoft.com/\">"];
+          [s appendString: @"<ResolveRecipients xmlns=\"ResolveRecipients:\"><Status>5</Status></ResolveRecipients>"];
+          d = [[s dataUsingEncoding: NSUTF8StringEncoding] xml2wbxml];
+          [theResponse setContent: d];
+          return;
+        }
 
       // Number of 30 mins increments between our two dates
       increments = ceil((float)((enddate - startdate)/60/30)) + 1;
