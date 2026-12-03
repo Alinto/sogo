@@ -92,6 +92,119 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   return AUTORELEASE(s);
 }
 
+//
+// libwbxml 0.11.8 (still shipped by some distributions) asserts in parse_entity that an
+// ENTITY character code is below 0x80000000: one 10-byte request aborted the whole worker.
+// The checks below walk the WBXML document like libwbxml and refuse an ENTITY whose code is
+// out of range. Inline strings and OPAQUE data are skipped by their length, so binary
+// content (e.g. the MIME of a sent message) is never mistaken for a token. ActiveSync uses
+// no attributes nor processing instructions: if one shows up, the rest of the document is
+// checked with a conservative byte scan instead.
+//
+
+// Reads one mb_u_int32 at *pos (at most 5 bytes). NO if truncated or too long.
+static BOOL _wbxmlReadMBUInt32 (const unsigned char *b, NSUInteger len, NSUInteger *pos, unsigned long long *value)
+{
+  unsigned long long v;
+  int i;
+
+  v = 0;
+  for (i = 0; i < 5 && *pos < len; i++)
+    {
+      v = (v << 7) | (b[*pos] & 0x7F);
+      if (!(b[(*pos)++] & 0x80))
+        {
+          *value = v;
+          return YES;
+        }
+    }
+
+  return NO;
+}
+
+// Conservative scan: any 0x02 byte followed by an out-of-range code is refused.
+static BOOL _wbxmlScanEntityCodes (const unsigned char *b, NSUInteger len, NSUInteger from)
+{
+  unsigned long long code;
+  NSUInteger i, pos;
+
+  for (i = from; i < len; i++)
+    if (b[i] == 0x02)
+      {
+        pos = i + 1;
+        if (_wbxmlReadMBUInt32 (b, len, &pos, &code) && code >= 0x80000000ULL)
+          return NO;
+      }
+
+  return YES;
+}
+
+// YES if the document has no ENTITY with a code libwbxml 0.11.8 would assert on.
+// A truncated or malformed document is left to libwbxml, which refuses it cleanly.
+static BOOL _wbxmlEntityCodesInRange (const unsigned char *b, NSUInteger len)
+{
+  unsigned long long value;
+  NSUInteger pos;
+  unsigned char t;
+
+  if (len < 1)
+    return YES;
+  pos = 1; // version
+  if (!_wbxmlReadMBUInt32 (b, len, &pos, &value)) // public id
+    return YES;
+  if (value == 0 && !_wbxmlReadMBUInt32 (b, len, &pos, &value)) // public id as a string table index
+    return YES;
+  if (b[0] != 0x00 && !_wbxmlReadMBUInt32 (b, len, &pos, &value)) // charset (not in WBXML 1.0)
+    return YES;
+  if (!_wbxmlReadMBUInt32 (b, len, &pos, &value) || value > len - pos) // string table
+    return YES;
+  pos += value;
+
+  while (pos < len)
+    {
+      t = b[pos++];
+      switch (t)
+        {
+        case 0x00: // SWITCH_PAGE
+          pos++;
+          break;
+        case 0x01: // END
+        case 0xC0: case 0xC1: case 0xC2: // EXT_0..2
+          break;
+        case 0x02: // ENTITY
+          if (!_wbxmlReadMBUInt32 (b, len, &pos, &value))
+            return YES;
+          if (value >= 0x80000000ULL)
+            return NO;
+          break;
+        case 0x03: // STR_I
+        case 0x40: case 0x41: case 0x42: // EXT_I_0..2
+          while (pos < len && b[pos])
+            pos++;
+          pos++;
+          break;
+        case 0x04: case 0x44: // LITERAL, LITERAL_C
+        case 0x80: case 0x81: case 0x82: // EXT_T_0..2
+        case 0x83: // STR_T
+          if (!_wbxmlReadMBUInt32 (b, len, &pos, &value))
+            return YES;
+          break;
+        case 0xC3: // OPAQUE
+          if (!_wbxmlReadMBUInt32 (b, len, &pos, &value) || value > len - pos)
+            return YES;
+          pos += value;
+          break;
+        default:
+          // PI, LITERAL_A/AC or a tag with attributes: not used by ActiveSync
+          if (t == 0x43 || t == 0x84 || t == 0xC4 || (t & 0x80))
+            return _wbxmlScanEntityCodes (b, len, pos - 1);
+          break; // a tag, with or without content
+        }
+    }
+
+  return YES;
+}
+
 - (NSData *) wbxml2xml
 {
   WBXMLGenXMLParams params;
@@ -104,7 +217,13 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   wbxml_len = [self length];
   xml = NULL;
   xml_len = 0;
-  
+
+  if (!_wbxmlEntityCodesInRange (wbxml, wbxml_len))
+    {
+      [self errorWithFormat: @"wbxml2xml: refused a WBXML entity code out of range"];
+      return nil;
+    }
+
   params.lang = WBXML_LANG_ACTIVESYNC;
   params.gen_type = WBXML_GEN_XML_INDENT;
   params.indent = 1;
