@@ -37,6 +37,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 @interface NGDOMElement (ActiveSync)
 
 - (NSDictionary *) applicationData;
+- (NSDictionary *) _applicationDataAtDepth: (int) depth;  // bounded recursion
 
 @end
 
