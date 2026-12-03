@@ -53,6 +53,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - (BOOL) acceptsMultiPart;
 - (NSData *) convertHexStringToBytes;
 - (NSString *) protocolVersion;
+- (BOOL) isActiveSyncMailUID;
 
 @end
 

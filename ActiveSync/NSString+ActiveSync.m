@@ -454,4 +454,27 @@ static NSArray *easCommandParameters = nil;
   return decoded;
 }
 
+//
+// A mail id handed out by SOGo is an IMAP UID: decimal digits only, no leading zero, 32 bits.
+// Anything else (e.g. "5:*", an IMAP sequence set) must never reach an IMAP command.
+//
+- (BOOL) isActiveSyncMailUID
+{
+  NSUInteger i, len;
+  unichar c;
+
+  len = [self length];
+  if (len == 0 || len > 10 || [self characterAtIndex: 0] == '0')
+    return NO;
+
+  for (i = 0; i < len; i++)
+    {
+      c = [self characterAtIndex: i];
+      if (c < '0' || c > '9')
+        return NO;
+    }
+
+  return ([self longLongValue] <= 4294967295LL);
+}
+
 @end
