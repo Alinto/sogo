@@ -1036,6 +1036,10 @@
 
   results = [NSMutableArray array];
 
+  // no contact search needs a longer text; the formatting below is not meant for one
+  if ([filter length] > 1024)
+    return results;
+
   if ([filter length] > 0 || !_listRequiresDot)
     {
       cm = [GCSChannelManager defaultChannelManager];

@@ -1520,6 +1520,10 @@ groupObjectClasses: (NSArray *) newGroupObjectClasses
   NSString *sortAttribute;
   BOOL sortReverse;
 
+  // no contact search needs a longer text; the formatting below is not meant for one
+  if ([match length] > 1024)
+    return [NSMutableArray array];
+
   contacts = [NSMutableArray array];
 
   if(theDomain != nil && [theDomain length] > 0)
