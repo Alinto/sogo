@@ -438,9 +438,15 @@ FIXME
                    }
                  else
                    {
-                     // FIXME - what to do?
-                     [self errorWithFormat: @"Fatal error occured - tried to call -processSyncAddCommand: ... on a mail folder. We abort."];
-                     abort();
+                     // The message could not be built (for example an unsupported Body Type):
+                     // answer this item with Status 6 (error in client/server conversion, the
+                     // client must not resend it) and go on with the rest of the Sync.
+                     [self errorWithFormat: @"Unable to store the mail added by the client (ClientId: %@)", clientId];
+                     [theBuffer appendString: @"<Add>"];
+                     [theBuffer appendFormat: @"<ClientId>%@</ClientId>", [clientId activeSyncRepresentationInContext: context]];
+                     [theBuffer appendFormat: @"<Status>%d</Status>", 6];
+                     [theBuffer appendString: @"</Add>"];
+                     continue;
                    }
               }
             }
