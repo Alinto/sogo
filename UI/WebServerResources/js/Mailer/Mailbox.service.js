@@ -46,6 +46,7 @@
       $refreshTimeout: null,
       $virtualMode: false,
       $virtualPath: false,
+      $virtualAccount: false,
       $searchMode: false,
       PRELOAD: PRELOAD,
       BATCH_DELETE_LIMIT: BATCH_DELETE_LIMIT

@@ -76,10 +76,10 @@
           </md-button>
         </md-menu-item>
       </var:if>
-		  <md-menu-item ng-show="::account.id == 0">
+		  <md-menu-item>
 		    <md-button
 			label:aria-label="Search"
-			ng-click="app.showAdvancedSearch()">
+			ng-click="app.showAdvancedSearch(account)">
 		      <var:string label:value="Search"/>
 		    </md-button>
 		  </md-menu-item>

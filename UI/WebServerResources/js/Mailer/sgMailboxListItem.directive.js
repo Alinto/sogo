@@ -93,6 +93,7 @@
         if (Mailbox.$virtualMode) {
           Mailbox.$virtualMode = false;
           Mailbox.$virtualPath = false;
+          Mailbox.$virtualAccount = false;
           $rootScope.$broadcast('resetMailAdvancedSearchPanel'); // Reset advanced search panel (broadcast event to MailboxesController)
           if (Mailbox.selectedFolder.$mailboxes && Mailbox.selectedFolder.$mailboxes.length > 0) {
             Mailbox.selectedFolder.$reset({ filter: true, unseenCount: Mailbox.selectedFolder.$mailboxes[0].unseenCount });
@@ -299,6 +300,7 @@
 
         this.showAdvancedSearch = function() {
           Mailbox.$virtualPath = this.folder.path;
+          Mailbox.$virtualAccount = this.folder.$account;
           // Close sidenav on small devices
           if (!$mdMedia(sgConstant['gt-md']))
             $mdSidenav('left').close();

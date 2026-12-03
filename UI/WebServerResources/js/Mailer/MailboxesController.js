@@ -91,9 +91,10 @@
     this.hideAdvancedSearch = function(e) {
       vm.service.$virtualPath = false;
       vm.service.$virtualMode = false;
+      vm.service.$virtualAccount = false;
 
-      account = vm.accounts[0];
       mailbox = vm.searchPreviousMailbox;
+      account = (mailbox && mailbox.$account) || vm.accounts[0];
       vm.search.params = [];
       vm.highlightWords = [];
       if (mailbox && mailbox.path) {
@@ -260,6 +261,7 @@
       else {
         // Start search
         var root, mailboxes = [],
+            account = Mailbox.$virtualAccount || vm.accounts[0],
             _visit = function(folders) {
               _.forEach(folders, function(o) {
                 if (!o.isNoSelect())
@@ -270,7 +272,7 @@
               });
             };
 
-        vm.virtualMailbox = new VirtualMailbox(vm.accounts[0]);
+        vm.virtualMailbox = new VirtualMailbox(account);
 
         // Don't set the previous selected mailbox if we're in virtual mode
         // That allows users to do multiple advanced search but return
@@ -282,14 +284,14 @@
         Mailbox.$virtualMode = true;
 
         if (Mailbox.$virtualPath.length) {
-          root = vm.accounts[0].$getMailboxByPath(Mailbox.$virtualPath);
+          root = account.$getMailboxByPath(Mailbox.$virtualPath);
           root.setHighlightWords(vm.highlightWords);
           mailboxes.push(root);
           if (vm.search.subfolders && root.children.length)
             _visit(root.children);
         }
         else {
-          mailboxes = _.filter(vm.accounts[0].$flattenMailboxes({ all: true }), function(mailbox) {
+          mailboxes = _.filter(account.$flattenMailboxes({ all: true }), function(mailbox) {
             return !mailbox.isNoSelect();
           });
         }
@@ -300,7 +302,7 @@
         vm.virtualMailbox.setMailboxes(mailboxes);
         vm.virtualMailbox.startSearch(vm.search.match, vm.search.params);
         if ($state.$current.name != 'mail.account.virtualMailbox')
-          $state.go('mail.account.virtualMailbox', { accountId: vm.accounts[0].id });
+          $state.go('mail.account.virtualMailbox', { accountId: account.id });
       }
     };
 
@@ -396,11 +398,18 @@
       }
     };
     
-    this.showAdvancedSearch = function() {
+    this.showAdvancedSearch = function(account) {
       if (!vm.advancedSearchPanelVisible) {
         vm.advancedSearchPanelVisible = true;
-        if (Mailbox.selectedFolder.path)
+        if (account && (!Mailbox.selectedFolder.$account || Mailbox.selectedFolder.$account.id != account.id)) {
+          // Opened from the menu of an account other than the selected folder's: search the whole account
+          Mailbox.$virtualPath = false;
+          Mailbox.$virtualAccount = account;
+        }
+        else if (Mailbox.selectedFolder.path) {
           Mailbox.$virtualPath = Mailbox.selectedFolder.path;
+          Mailbox.$virtualAccount = Mailbox.selectedFolder.$account;
+        }
 
         // Close sidenav on small devices
         if (!$mdMedia(sgConstant['gt-md']))
@@ -550,7 +559,7 @@
                   "asc": false,
                   "match": "OR"
                 }).then(function () {
-                  $state.go('mail.account.mailbox', { accountId: vm.accounts[0].id, mailboxId: encodeUriFilter(Mailbox.selectedFolder.path) });
+                  $state.go('mail.account.mailbox', { accountId: Mailbox.selectedFolder.$account.id, mailboxId: encodeUriFilter(Mailbox.selectedFolder.path) });
                   dialogCtrl.loading = false;
                   $mdDialog.hide();
 
