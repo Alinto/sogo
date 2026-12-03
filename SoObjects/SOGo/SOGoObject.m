@@ -564,6 +564,16 @@
     }
 }
 
+//
+// As in the web interface (ReadAcls), only the owner can read the whole ACL:
+// anyone else only sees their own entry.
+//
+- (BOOL) _davAclCanReadUser: (NSString *) theUID
+{
+  return ([self ignoreRights]
+          || [theUID isEqualToString: [[context activeUser] login]]);
+}
+
 - (SOGoWebDAVValue *) davAcl
 {
   NSEnumerator *uids;
@@ -575,7 +585,8 @@
   [self _fillAcesWithRolesForPseudoPrincipals: aces];
   uids = [[self aclUsers] objectEnumerator];
   while ((currentUID = [uids nextObject]))
-    [self _fillAces: aces withRolesForUID: currentUID];
+    if ([self _davAclCanReadUser: currentUID])
+      [self _fillAces: aces withRolesForUID: currentUID];
 
   return [davElementWithContent (@"acl", XMLNS_WEBDAV, aces)
 				asWebDAVValue];
@@ -1328,7 +1339,8 @@
   users = [[self aclUsers] objectEnumerator];
   while ((currentUserID = [users nextObject]))
     {
-      if (![currentUserID isEqualToString: defaultUserID])
+      if (![currentUserID isEqualToString: defaultUserID]
+          && [self _davAclCanReadUser: currentUserID])
 	{
 	  [userList appendFormat: @"<user>%@</user>",
 		    [self davRecordForUser: currentUserID
@@ -1413,7 +1425,8 @@
 	  userAttr = [attrs namedItem: @"user"];
 	  user = [userAttr nodeValue];
 	  if ([user length])
-	    result = [self _davAclUserRoles: user];
+	    result = ([self _davAclCanReadUser: user]
+		      ? [self _davAclUserRoles: user] : @"");
 	}
       else if ([nodeName isEqualToString: @"set-roles"])
 	{
