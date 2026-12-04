@@ -805,14 +805,16 @@ static inline BOOL _isControlCharacter (unichar c)
 }
 
 /* For values written to the log: a newline in a value would start a new,
-   forged log line. Control characters are written escaped instead. */
+   forged log line. Control characters are written escaped instead, and a
+   backslash is doubled so that a typed "\\n" stays distinct from a newline. */
 - (NSString *) asSafeLogString
 {
   NSMutableString *safe;
   NSUInteger i, max;
   unichar c;
 
-  if (![self hasControlCharacters])
+  if (![self hasControlCharacters]
+      && [self rangeOfString: @"\\"].location == NSNotFound)
     return self;
 
   max = [self length];
@@ -820,7 +822,9 @@ static inline BOOL _isControlCharacter (unichar c)
   for (i = 0; i < max; i++)
     {
       c = [self characterAtIndex: i];
-      if (c == '\n')
+      if (c == '\\')
+        [safe appendString: @"\\\\"];
+      else if (c == '\n')
         [safe appendString: @"\\n"];
       else if (c == '\r')
         [safe appendString: @"\\r"];

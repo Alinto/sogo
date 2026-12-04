@@ -948,7 +948,7 @@ static const NSString *kJwtKey = @"jwt";
     }
     else
     {
-      [self logWithFormat: @"Auth type for Domain given is not set or there is no default value: %@", domain];
+      [self logWithFormat: @"Auth type for Domain given is not set or there is no default value: %@", [domain asSafeLogString]];
       response = [self responseWithStatus: 400
                               andString: @"Domain unknown"];
     }
@@ -956,7 +956,8 @@ static const NSString *kJwtKey = @"jwt";
   }
   else
   {
-    [self logWithFormat: @"Domain is required but not found for user recovery exception for user %@", username];
+    [self logWithFormat: @"Domain is required but not found for user recovery exception for user %@",
+          [username isKindOfClass: [NSString class]] ? [username asSafeLogString] : username];
     response = [self responseWithStatus: 400
                               andString: @"Domain needed in the login"];
   }
@@ -1507,12 +1508,12 @@ static const NSString *kJwtKey = @"jwt";
                                                            perr: &perr];
     if (!token && perr == PolicyAccountLocked) {
       [self logWithFormat: @"Password recovery from '%@' for user '%@' blocked - too many failed attempts",
-            remoteHost, username];
+            remoteHost, [username isKindOfClass: [NSString class]] ? [username asSafeLogString] : username];
       response = [self responseWithStatus: 403
                   andString: @"Your account was locked due to too many failed attempts."];
     } else if (!token) {
       [self logWithFormat: @"Password recovery from '%@' for user '%@' failed - invalid secret question answer",
-            remoteHost, username];
+            remoteHost, [username isKindOfClass: [NSString class]] ? [username asSafeLogString] : username];
       response = [self responseWithStatus: 403
                   andString: @"Invalid secret question answer"];
     } else {
