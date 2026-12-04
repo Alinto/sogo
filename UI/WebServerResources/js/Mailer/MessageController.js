@@ -34,7 +34,7 @@
       this.junkIcon = Preferences.defaults.mailJunkIcon;
       this.preferences = Preferences;
 
-      if (Preferences.defaults.SOGoMailGnuPGEnabled == '1') {
+      if (Preferences.isMailGnuPGEnabled()) {
         GnuPG.detectAndVerify(stateMessage, stateMessage.$content());
       }
 

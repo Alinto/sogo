@@ -80,6 +80,21 @@ describe('SOGoGnuPGCore', function() {
         done();
       }).catch(done.fail);
     });
+
+    it('rejects (not throws) when the digest function throws synchronously', function(done) {
+      // Regression: crypto.subtle is undefined on a plain-HTTP origin, so the
+      // real caller's sha1 wrapper (bytes => crypto.subtle.digest(...)) throws
+      // a TypeError synchronously. computeWkdHash/buildWkdUrlsForEmail must
+      // turn that into a promise rejection, not an uncaught exception, so
+      // every caller's existing .then(ok, onRejected)/.catch() still runs.
+      var throwingDigest = function() { throw new TypeError('crypto.subtle is undefined'); };
+      expect(function() {
+        core.buildWkdUrlsForEmail('a@example.com', throwingDigest).then(done.fail, function(err) {
+          expect(err).toEqual(jasmine.any(Error));
+          done();
+        });
+      }).not.toThrow();
+    });
   });
 
   describe('extractArmoredBlock', function() {

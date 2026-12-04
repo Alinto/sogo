@@ -61,7 +61,15 @@
    */
   function computeWkdHash(localPart, sha1DigestAsync) {
     var data = new TextEncoder().encode(localPart);
-    return Promise.resolve(sha1DigestAsync(data)).then(function(digest) {
+    // sha1DigestAsync is typically bytes => crypto.subtle.digest(...), and
+    // crypto.subtle is undefined on a plain-HTTP origin (Web Crypto API is
+    // restricted to secure contexts) - calling it directly here would throw
+    // synchronously instead of rejecting the promise, bypassing every
+    // .catch() up the call chain. Deferring the call into the .then() turns
+    // that throw into a normal rejection.
+    return Promise.resolve().then(function() {
+      return sha1DigestAsync(data);
+    }).then(function(digest) {
       return zbase32Encode(new Uint8Array(digest));
     });
   }

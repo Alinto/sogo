@@ -28,6 +28,29 @@
   }
   angular.module('SOGo.MailerUI').factory('GnuPG', GnuPG.$factory);
 
+  var openpgpLoadPromise = null;
+
+  /**
+   * @function ensureOpenpgpLoaded
+   * @desc Lazily injects vendor/openpgp.min.js on first use instead of loading
+   *       it unconditionally for every mail session, since most users never
+   *       enable GnuPG. Cached so repeated calls don't inject the script twice.
+   * @returns Promise, resolved once window.openpgp is available
+   */
+  function ensureOpenpgpLoaded() {
+    if (window.openpgp) return Promise.resolve();
+    if (openpgpLoadPromise) return openpgpLoadPromise;
+
+    openpgpLoadPromise = new Promise(function(resolve, reject) {
+      var script = document.createElement('script');
+      script.src = 'vendor/openpgp.min.js';
+      script.onload = function() { resolve(); };
+      script.onerror = function() { openpgpLoadPromise = null; reject(new Error('Failed to load openpgp.min.js')); };
+      document.head.appendChild(script);
+    });
+    return openpgpLoadPromise;
+  }
+
   /**
    * @function lookupKeyViaWKD
    * @desc Fetch a public key via Web Key Directory (RFC 9766).
@@ -35,11 +58,22 @@
    * @param {string} email - the sender email address
    * @returns Promise resolving to Uint8Array of binary key data, or null if not found
    */
+  var wkdKeyCache = new Map(); // email -> Promise<Uint8Array|null>, for the lifetime of this page load
+
   GnuPG.prototype.lookupKeyViaWKD = function(email) {
+    // Map, not a plain object: email is attacker-controlled (From header), and a
+    // plain-object cache keyed by it is prototype-pollution-prone ('__proto__',
+    // 'constructor', ...) even with hasOwnProperty checks.
+    if (wkdKeyCache.has(email)) return wkdKeyCache.get(email);
+
     var core = this.core;
     var sha1 = function(bytes) { return crypto.subtle.digest('SHA-1', bytes); };
 
-    return this.$q(function(resolve) {
+    // Any failure below (hash computation throwing on a non-secure origin,
+    // a malformed address, etc.) is treated the same as "no key found" -
+    // resolve(null) rather than reject - so verifyInlinePGP always gets a
+    // clean, gracefully-handled outcome instead of an unhandled rejection.
+    var promise = this.$q(function(resolve) {
       core.buildWkdUrlsForEmail(email, sha1).then(function(urls) {
         if (!urls) return resolve(null);
 
@@ -53,15 +87,20 @@
           }).catch(function() { return null; });
         }
 
-        return tryFetch(urls.advancedUrl).then(function(buf) {
-          if (buf && buf.byteLength > 0) return resolve(new Uint8Array(buf));
-          return tryFetch(urls.directUrl).then(function(buf2) {
-            if (buf2 && buf2.byteLength > 0) return resolve(new Uint8Array(buf2));
+        // Most domains only publish one of the two methods, so run both
+        // fetches concurrently instead of waiting out the advanced method's
+        // round trip before even starting the direct one.
+        return Promise.all([tryFetch(urls.advancedUrl), tryFetch(urls.directUrl)])
+          .then(function(results) {
+            var advancedBuf = results[0], directBuf = results[1];
+            if (advancedBuf && advancedBuf.byteLength > 0) return resolve(new Uint8Array(advancedBuf));
+            if (directBuf && directBuf.byteLength > 0) return resolve(new Uint8Array(directBuf));
             resolve(null);
           });
-        });
       }, function() { resolve(null); });
     });
+    wkdKeyCache.set(email, promise);
+    return promise;
   };
 
   /**
@@ -75,15 +114,18 @@
     var _this = this;
     var core = this.core;
 
-    if (!window.openpgp) {
-      return this.$q.resolve({
-        valid: null,
-        message: l('OpenPGP library not loaded'),
-        fingerprint: null
-      });
-    }
-
-    return this.lookupKeyViaWKD(senderEmail).then(function(keyBytes) {
+    return this.$q.when(ensureOpenpgpLoaded()).then(function() {
+      return _this.lookupKeyViaWKD(senderEmail);
+    }).catch(function() {
+      return null; // openpgp failed to load, or the WKD lookup threw - no key to show for
+    }).then(function(keyBytes) {
+      if (!window.openpgp) {
+        return {
+          valid: null,
+          message: l('OpenPGP library not loaded'),
+          fingerprint: null
+        };
+      }
       if (!keyBytes) {
         return {
           valid: null,
