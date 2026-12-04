@@ -32,7 +32,11 @@
     "grunt-postcss": ">=0.6.0",
     "grunt-sass": "^3.1.0",
     "sass": "1.57.1",
-    "time-grunt": "latest"
+    "time-grunt": "latest",
+    "jasmine": "^5.1.0"
+  },
+  "scripts": {
+    "test": "jasmine --config=jasmine.json"
   },
   "browserslist": [
     "last 2 versions",

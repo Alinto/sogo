@@ -1,0 +1,74 @@
+name: GnuPG/WKD feature
+
+# Scoped to the OpenPGP/WKD feature branch and its PR: SOGo has no existing
+# CI, and a full server build (SOPE/Objective-C via GNUmakefile) is out of
+# scope here. This only covers the UI/WebServerResources JS this feature
+# touches.
+on:
+  push:
+    branches:
+      - feature/openpgp-wkd-support
+  pull_request:
+    paths:
+      - 'UI/WebServerResources/js/Mailer/GnuPG*'
+      - 'UI/WebServerResources/js/Mailer/MessageController.js'
+      - 'UI/WebServerResources/Gruntfile.js'
+      - 'UI/WebServerResources/package.json'
+      - '.github/workflows/gnupg-wkd.yml'
+
+jobs:
+  unit-tests:
+    name: Core logic unit tests (Node, no server)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install UI dependencies
+        working-directory: UI/WebServerResources
+        run: npm install
+      - name: Run GnuPG core unit tests
+        working-directory: UI/WebServerResources
+        run: npm test
+
+  ui-build:
+    name: UI build smoke test (vendor bundle + concat/minify)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install UI dependencies
+        working-directory: UI/WebServerResources
+        run: npm install
+      - name: Build vendor bundle (openpgp.js etc.)
+        working-directory: UI/WebServerResources
+        run: npx grunt static
+      - name: Build and minify app JS bundles
+        working-directory: UI/WebServerResources
+        run: npx grunt uglify:dev
+      - name: Lint the GnuPG/WKD source files
+        working-directory: UI/WebServerResources
+        run: npx jshint js/Mailer/GnuPG.core.js js/Mailer/GnuPG.service.js
+      - name: Assert GnuPG.core.js landed in the Mailer bundle before GnuPG.service.js
+        # jshint and the full repo-wide `grunt js` lint gate have pre-existing,
+        # unrelated failures (79 errors across the UI as of this branch) - not
+        # this feature's scope to fix, so this job only lints the files it adds
+        # and checks the one thing that could silently break the feature: the
+        # Gruntfile glob for js/Mailer/*.service.js never matches GnuPG.core.js,
+        # so it needs an explicit, ordered entry - see Gruntfile.js.
+        working-directory: UI/WebServerResources
+        run: |
+          core_line=$(grep -n 'SOGoGnuPGCore=factory' js/Mailer.services.js | head -1 | cut -d: -f1)
+          service_line=$(grep -n 'angular.module("SOGo.MailerUI").factory("GnuPG"' js/Mailer.services.js | head -1 | cut -d: -f1)
+          if [ -z "$core_line" ] || [ -z "$service_line" ]; then
+            echo "Could not find GnuPG.core.js and/or GnuPG.service.js markers in the built bundle" >&2
+            exit 1
+          fi
+          if [ "$core_line" -ge "$service_line" ]; then
+            echo "GnuPG.core.js (line $core_line) must load before GnuPG.service.js (line $service_line) in js/Mailer.services.js" >&2
+            exit 1
+          fi
+          echo "OK: GnuPG.core.js (line $core_line) loads before GnuPG.service.js (line $service_line)"

@@ -1,0 +1,170 @@
+/* -*- Mode: javascript; indent-tabs-mode: nil; c-basic-offset: 2 -*- */
+
+/**
+ * Unit tests for the framework-free core of the GnuPG/WKD feature.
+ * Runs under Node with plain Jasmine - no SOGo server, no browser, no Angular.
+ *
+ *   cd UI/WebServerResources && npm install && npm test
+ */
+'use strict';
+
+var crypto = require('crypto');
+var openpgp = require('openpgp');
+var core = require('./GnuPG.core.js');
+
+function sha1(bytes) {
+  return crypto.createHash('sha1').update(Buffer.from(bytes)).digest();
+}
+
+describe('SOGoGnuPGCore', function() {
+
+  describe('zbase32Encode', function() {
+    it('z-base-32-encodes a SHA-1 digest deterministically (regression value, computed with Node crypto)', function(done) {
+      sha1EncodeAndCompare('test-wkd', '4hg7tescnttreaouu4z1izeuuyibwww1', done);
+    });
+
+    function sha1EncodeAndCompare(input, expected, done) {
+      var digest = sha1(Buffer.from(input, 'utf8'));
+      expect(core.zbase32Encode(new Uint8Array(digest))).toBe(expected);
+      done();
+    }
+  });
+
+  describe('parseEmail', function() {
+    it('splits a valid address into localPart and domain, lowercased', function() {
+      expect(core.parseEmail('Alice@Example.COM')).toEqual({ localPart: 'alice', domain: 'example.com' });
+    });
+
+    it('returns null for an address without exactly one @', function() {
+      expect(core.parseEmail('not-an-email')).toBeNull();
+      expect(core.parseEmail('a@b@c')).toBeNull();
+      expect(core.parseEmail('')).toBeNull();
+      expect(core.parseEmail(null)).toBeNull();
+    });
+  });
+
+  describe('buildWkdUrlsForEmail', function() {
+    it('builds the advanced and direct WKD URLs per RFC 9766 (URL shape; hash is a regression value)', function(done) {
+      core.buildWkdUrlsForEmail('test-wkd@example.com', sha1).then(function(urls) {
+        expect(urls.advancedUrl).toBe(
+          'https://openpgpkey.example.com/.well-known/openpgpkey/example.com/hu/' +
+          '4hg7tescnttreaouu4z1izeuuyibwww1?l=test-wkd'
+        );
+        expect(urls.directUrl).toBe(
+          'https://example.com/.well-known/openpgpkey/hu/' +
+          '4hg7tescnttreaouu4z1izeuuyibwww1?l=test-wkd'
+        );
+        done();
+      }).catch(done.fail);
+    });
+
+    it('resolves null for an unparseable address', function(done) {
+      core.buildWkdUrlsForEmail('not-an-email', sha1).then(function(urls) {
+        expect(urls).toBeNull();
+        done();
+      }).catch(done.fail);
+    });
+  });
+
+  describe('extractArmoredBlock', function() {
+    var block = '-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\nhi\n' +
+      '-----BEGIN PGP SIGNATURE-----\n\nAAAA\n-----END PGP SIGNATURE-----';
+
+    it('finds a clearsigned block in plain text parts', function() {
+      expect(core.extractArmoredBlock([{ content: 'intro\n' + block + '\ntrailer' }])).toBe(block);
+    });
+
+    it('finds a clearsigned block after stripping HTML tags', function() {
+      var html = '<p>intro</p><pre>' + block.replace(/\n/g, '<br>') + '</pre>';
+      // the regex itself does not care about the <br> tags once stripped, only that
+      // BEGIN/END markers survive tag-stripping intact
+      expect(core.extractArmoredBlock([{ safeContent: html.replace(/<br>/g, '\n') }])).toBe(block);
+    });
+
+    it('returns null when no part contains a signed block', function() {
+      expect(core.extractArmoredBlock([{ content: 'just a normal mail' }])).toBeNull();
+    });
+
+    it('returns null for an empty parts list', function() {
+      expect(core.extractArmoredBlock([])).toBeNull();
+    });
+  });
+
+  describe('extractFingerprintHex', function() {
+    it('formats an issuerFingerprint byte array as uppercase hex', function() {
+      var packet = { issuerFingerprint: new Uint8Array([0xde, 0xad, 0xbe, 0xef, 0x01]) };
+      expect(core.extractFingerprintHex(packet)).toBe('DEADBEEF01');
+    });
+
+    it('returns null when there is no issuerFingerprint', function() {
+      expect(core.extractFingerprintHex({})).toBeNull();
+      expect(core.extractFingerprintHex(null)).toBeNull();
+    });
+  });
+
+  describe('verifyCleartextSignature (real openpgp.js crypto)', function() {
+    var keyBytes, fingerprint;
+
+    beforeAll(function(done) {
+      openpgp.generateKey({
+        type: 'ecc',
+        curve: 'curve25519Legacy',
+        userIDs: [{ name: 'Test WKD', email: 'test-wkd@example.com' }],
+        format: 'object'
+      }).then(function(generated) {
+        this.privateKey = generated.privateKey;
+        fingerprint = generated.publicKey.getFingerprint().toUpperCase();
+        return generated.publicKey.write();
+      }.bind(this)).then(function(binary) {
+        keyBytes = new Uint8Array(binary);
+        done();
+      }).catch(done.fail);
+    });
+
+    it('reports a genuine clearsigned message as valid, with the signing key fingerprint', function(done) {
+      var self = this;
+      openpgp.createCleartextMessage({ text: 'Hello from the WKD test suite' }).then(function(message) {
+        return openpgp.sign({ message: message, signingKeys: self.privateKey, format: 'armored' });
+      }).then(function(armored) {
+        return core.verifyCleartextSignature(openpgp, keyBytes, armored);
+      }).then(function(result) {
+        expect(result.valid).toBe(true);
+        expect(result.fingerprint).toBe(fingerprint);
+        done();
+      }).catch(done.fail);
+    });
+
+    it('reports a tampered clearsigned message as invalid, not as a thrown error', function(done) {
+      var self = this;
+      openpgp.createCleartextMessage({ text: 'Hello from the WKD test suite' }).then(function(message) {
+        return openpgp.sign({ message: message, signingKeys: self.privateKey, format: 'armored' });
+      }).then(function(armored) {
+        var tampered = armored.replace('Hello from the WKD test suite', 'Hello from an attacker');
+        return core.verifyCleartextSignature(openpgp, keyBytes, tampered);
+      }).then(function(result) {
+        expect(result.valid).toBe(false);
+        done();
+      }).catch(done.fail);
+    });
+
+    it('reports a message signed by an unrelated key as invalid', function(done) {
+      openpgp.generateKey({
+        type: 'ecc',
+        curve: 'curve25519Legacy',
+        userIDs: [{ name: 'Someone Else', email: 'someone-else@example.com' }],
+        format: 'object'
+      }).then(function(other) {
+        return openpgp.createCleartextMessage({ text: 'Not actually from test-wkd@example.com' })
+          .then(function(message) {
+            return openpgp.sign({ message: message, signingKeys: other.privateKey, format: 'armored' });
+          });
+      }).then(function(armoredFromOtherKey) {
+        return core.verifyCleartextSignature(openpgp, keyBytes, armoredFromOtherKey);
+      }).then(function(result) {
+        expect(result.valid).toBe(false);
+        done();
+      }).catch(done.fail);
+    });
+  });
+
+});

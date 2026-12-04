@@ -4,34 +4,17 @@
   'use strict';
 
   /**
-   * ZBase32 alphabet for WKD hash encoding (RFC compliant)
-   */
-  var ZBASE32_ALPHABET = 'ybndrfg8ejkmcpqxot1uwisza345h769';
-
-  function zbase32Encode(bytes) {
-    var bits = 0, value = 0, output = '';
-    for (var i = 0; i < bytes.length; i++) {
-      value = (value << 8) | bytes[i];
-      bits += 8;
-      while (bits >= 5) {
-        output += ZBASE32_ALPHABET[(value >>> (bits - 5)) & 31];
-        bits -= 5;
-      }
-    }
-    if (bits > 0) {
-      output += ZBASE32_ALPHABET[(value << (5 - bits)) & 31];
-    }
-    return output;
-  }
-
-  /**
    * @name GnuPG
    * @desc Service for OpenPGP/GnuPG support: WKD key lookup and signature verification.
-   *       Relies on openpgp.js being loaded as window.openpgp.
+   *       Relies on openpgp.js being loaded as window.openpgp. The framework-free parts
+   *       (URL construction, fingerprint formatting, block detection, signature
+   *       verification) live in GnuPG.core.js / window.SOGoGnuPGCore, so they can be
+   *       unit-tested under Node without Angular, $q or a browser.
    */
   function GnuPG($q, $log) {
     this.$q = $q;
     this.$log = $log;
+    this.core = window.SOGoGnuPGCore;
   }
 
   GnuPG.$factory = ['$q', '$log', function($q, $log) {
@@ -53,47 +36,31 @@
    * @returns Promise resolving to Uint8Array of binary key data, or null if not found
    */
   GnuPG.prototype.lookupKeyViaWKD = function(email) {
-    var parts = email.toLowerCase().split('@');
-    if (parts.length !== 2) return this.$q.resolve(null);
-
-    var localPart = parts[0];
-    var domain = parts[1];
-    var encodedLocal = encodeURIComponent(localPart);
+    var core = this.core;
+    var sha1 = function(bytes) { return crypto.subtle.digest('SHA-1', bytes); };
 
     return this.$q(function(resolve) {
-      crypto.subtle.digest('SHA-1', new TextEncoder().encode(localPart))
-        .then(function(hashBuffer) {
-          var hash = zbase32Encode(new Uint8Array(hashBuffer));
+      core.buildWkdUrlsForEmail(email, sha1).then(function(urls) {
+        if (!urls) return resolve(null);
 
-          // Advanced WKD method
-          var advancedUrl = 'https://openpgpkey.' + domain +
-            '/.well-known/openpgpkey/' + domain + '/hu/' + hash +
-            '?l=' + encodedLocal;
+        function tryFetch(url) {
+          return fetch(url, {
+            headers: { 'Accept': 'application/octet-stream' },
+            mode: 'cors'
+          }).then(function(response) {
+            if (response.ok) return response.arrayBuffer();
+            return null;
+          }).catch(function() { return null; });
+        }
 
-          // Direct WKD method (fallback)
-          var directUrl = 'https://' + domain +
-            '/.well-known/openpgpkey/hu/' + hash +
-            '?l=' + encodedLocal;
-
-          function tryFetch(url) {
-            return fetch(url, {
-              headers: { 'Accept': 'application/octet-stream' },
-              mode: 'cors'
-            }).then(function(response) {
-              if (response.ok) return response.arrayBuffer();
-              return null;
-            }).catch(function() { return null; });
-          }
-
-          return tryFetch(advancedUrl).then(function(buf) {
-            if (buf && buf.byteLength > 0) return resolve(new Uint8Array(buf));
-            return tryFetch(directUrl).then(function(buf2) {
-              if (buf2 && buf2.byteLength > 0) return resolve(new Uint8Array(buf2));
-              resolve(null);
-            });
+        return tryFetch(urls.advancedUrl).then(function(buf) {
+          if (buf && buf.byteLength > 0) return resolve(new Uint8Array(buf));
+          return tryFetch(urls.directUrl).then(function(buf2) {
+            if (buf2 && buf2.byteLength > 0) return resolve(new Uint8Array(buf2));
+            resolve(null);
           });
-        })
-        .catch(function() { resolve(null); });
+        });
+      }, function() { resolve(null); });
     });
   };
 
@@ -106,6 +73,7 @@
    */
   GnuPG.prototype.verifyInlinePGP = function(senderEmail, armoredText) {
     var _this = this;
+    var core = this.core;
 
     if (!window.openpgp) {
       return this.$q.resolve({
@@ -124,37 +92,13 @@
         };
       }
 
-      var verificationKeys;
-      return window.openpgp.readKeys({ binaryKeys: keyBytes })
-        .then(function(keys) {
-          verificationKeys = keys;
-          return window.openpgp.readCleartextMessage({ cleartextMessage: armoredText });
-        })
-        .then(function(message) {
-          return window.openpgp.verify({
-            message: message,
-            verificationKeys: verificationKeys
-          });
-        })
+      return core.verifyCleartextSignature(window.openpgp, keyBytes, armoredText)
         .then(function(result) {
-          var sig = result.signatures[0];
-          if (!sig) {
-            return { valid: false, message: l('No signature found'), fingerprint: null };
-          }
-          return sig.verified.then(function(isValid) {
-            var fp = sig.signature && sig.signature.packets &&
-              sig.signature.packets[0] &&
-              sig.signature.packets[0].issuerFingerprint
-              ? Array.from(sig.signature.packets[0].issuerFingerprint)
-                  .map(function(b) { return b.toString(16).padStart(2, '0'); })
-                  .join('').toUpperCase()
-              : null;
-            return {
-              valid: isValid,
-              message: isValid ? l('Valid signature') : l('Invalid signature'),
-              fingerprint: fp
-            };
-          });
+          return {
+            valid: result.valid,
+            message: result.valid ? l('Valid signature') : l('Invalid signature'),
+            fingerprint: result.fingerprint
+          };
         })
         .catch(function(err) {
           _this.$log.error('GnuPG.verifyInlinePGP: ' + err.message);
@@ -172,24 +116,10 @@
    * @returns Promise
    */
   GnuPG.prototype.detectAndVerify = function(msg, parts) {
-    var _this = this;
-    var PGP_SIGNED_RE = /-----BEGIN PGP SIGNED MESSAGE-----[\s\S]+?-----END PGP SIGNATURE-----/;
-
     var senderEmail = msg.from && msg.from.length > 0 ? msg.from[0].email : null;
     if (!senderEmail) return this.$q.resolve(null);
 
-    var armoredBlock = null;
-    for (var i = 0; i < parts.length; i++) {
-      var content = parts[i].safeContent || parts[i].content || '';
-      // Strip HTML tags for text search
-      var text = content.replace(/<[^>]*>/g, '');
-      var match = PGP_SIGNED_RE.exec(text);
-      if (match) {
-        armoredBlock = match[0];
-        break;
-      }
-    }
-
+    var armoredBlock = this.core.extractArmoredBlock(parts);
     if (!armoredBlock) return this.$q.resolve(null);
 
     return this.verifyInlinePGP(senderEmail, armoredBlock).then(function(result) {
