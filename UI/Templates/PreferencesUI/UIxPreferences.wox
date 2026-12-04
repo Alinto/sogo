@@ -923,6 +923,48 @@
         </md-tab>
         <!-- END OF MAIL > GENERAL -->
 
+        <!-- MAIL > SECURITY -->
+        <md-tab id="mailSecurityTab"
+                aria-controls="mailSecurityTab-content" label:label="Security">
+          <md-content id="mailSecurityTab-content" class="md-padding">
+
+            <!-- S/MIME -->
+            <div class="pseudo-input-container">
+              <label class="pseudo-input-label">S/MIME</label>
+              <div layout="column">
+                <md-checkbox
+                    class="pseudo-input-field"
+                    ng-model="app.preferences.defaults.SOGoMailSMIMEEnabled"
+                    ng-true-value="1"
+                    ng-false-value="0">
+                  <var:string label:value="Enable S/MIME signature verification and encryption"/>
+                </md-checkbox>
+              </div>
+            </div>
+
+            <md-divider><!-- divider --></md-divider>
+
+            <!-- GnuPG / OpenPGP -->
+            <div class="pseudo-input-container">
+              <label class="pseudo-input-label">GnuPG / OpenPGP</label>
+              <div layout="column">
+                <md-checkbox
+                    class="pseudo-input-field"
+                    ng-model="app.preferences.defaults.SOGoMailGnuPGEnabled"
+                    ng-true-value="1"
+                    ng-false-value="0">
+                  <var:string label:value="Enable GnuPG signature verification (via WKD key lookup)"/>
+                </md-checkbox>
+                <p class="md-caption sg-hint" ng-show="app.preferences.defaults.SOGoMailGnuPGEnabled == '1'">
+                  <var:string label:value="Public keys are fetched automatically via Web Key Directory (WKD) when verifying signed messages. Keys must be published by the sender's domain."/>
+                </p>
+              </div>
+            </div>
+
+          </md-content>
+        </md-tab>
+        <!-- END OF MAIL > SECURITY -->
+
         <!-- MAIL > LABELS -->
         <md-tab id="mailLabelsTab"
                 aria-controls="mailLabelsTab-content" label:label="Labels">

@@ -1,0 +1,8 @@
+{
+  "spec_dir": "js",
+  "spec_files": [
+    "**/*.spec.js"
+  ],
+  "helpers": [],
+  "random": false
+}

@@ -17,7 +17,8 @@
     "ng-sortable": "1.3.7",
     "qrcodejs": "^1.0.0",
     "punycode": "^2.3.0",
-    "mark.js": "^8.11.0"
+    "mark.js": "^8.11.0",
+    "openpgp": "^5.11.2"
   },
   "devDependencies": {
     "autoprefixer": "^9.8.5",
@@ -31,7 +32,11 @@
     "grunt-postcss": ">=0.6.0",
     "grunt-sass": "^3.1.0",
     "sass": "1.57.1",
-    "time-grunt": "latest"
+    "time-grunt": "latest",
+    "jasmine": "^5.1.0"
+  },
+  "scripts": {
+    "test": "jasmine --config=jasmine.json"
   },
   "browserslist": [
     "last 2 versions",

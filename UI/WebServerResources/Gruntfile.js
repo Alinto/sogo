@@ -7,7 +7,7 @@ module.exports = function(grunt) {
     'js/Scheduler.js': ['js/Scheduler/Scheduler.app.js'],
     'js/Contacts.services.js': ['js/Contacts/*.service.js'],
     'js/Contacts.js': ['js/Contacts/Contacts.app.js', 'js/Contacts/*Controller.js', 'js/Contacts/*.directive.js'],
-    'js/Mailer.services.js': ['js/Mailer/*.service.js', 'js/Mailer/*Controller.js', 'js/Mailer/*.directive.js'],
+    'js/Mailer.services.js': ['js/Mailer/GnuPG.core.js', 'js/Mailer/*.service.js', 'js/Mailer/*Controller.js', 'js/Mailer/*.directive.js'],
     'js/Mailer.js': ['js/Mailer/Mailer.app.js'],
     'js/Mailer.app.popup.js': ['js/Mailer/Mailer.popup.js'],
     'js/Preferences.services.js': ['js/Preferences/*.service.js'],
@@ -18,7 +18,8 @@ module.exports = function(grunt) {
   };
   var custom_vendor_files = {
     'js/vendor/angular-file-upload.min.js': ['node_modules/angular-file-upload/dist/angular-file-upload.js', 'js/Common/angular-file-upload.trump.js'],
-    'js/vendor/FileSaver.min.js': ['node_modules/file-saver/dist/FileSaver.js', 'js/vendor/ckeditor/build/translations/*.js']
+    'js/vendor/FileSaver.min.js': ['node_modules/file-saver/dist/FileSaver.js', 'js/vendor/ckeditor/build/translations/*.js'],
+    'js/vendor/openpgp.min.js': ['node_modules/openpgp/dist/openpgp.min.js']
   };
 
   const sass = require('sass');
