@@ -39,9 +39,15 @@
    * @desc Split an email address into its WKD-relevant parts.
    * @returns {localPart, domain} or null if not a single-@ address
    */
+  // RFC 1123 hostname: labels of [a-z0-9](-[a-z0-9]+)*, dot-separated. Rejects
+  // '/', '?', '#', ':', '\\', whitespace and anything else that could steer
+  // a WKD fetch to a host other than the sender's own domain.
+  var HOSTNAME_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
   function parseEmail(email) {
     var parts = (email || '').toLowerCase().split('@');
     if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+    if (!HOSTNAME_RE.test(parts[1])) return null;
     return { localPart: parts[0], domain: parts[1] };
   }
 
@@ -65,13 +71,25 @@
    * @desc Build the advanced and direct WKD lookup URLs for an already-hashed local part.
    */
   function buildWkdHashedUrls(localPart, domain, hash) {
+    if (!HOSTNAME_RE.test(domain)) return null;
     var encodedLocal = encodeURIComponent(localPart);
-    return {
-      advancedUrl: 'https://openpgpkey.' + domain +
-        '/.well-known/openpgpkey/' + domain + '/hu/' + hash + '?l=' + encodedLocal,
-      directUrl: 'https://' + domain +
-        '/.well-known/openpgpkey/hu/' + hash + '?l=' + encodedLocal
-    };
+    var advancedUrl = 'https://openpgpkey.' + domain +
+      '/.well-known/openpgpkey/' + domain + '/hu/' + hash + '?l=' + encodedLocal;
+    var directUrl = 'https://' + domain +
+      '/.well-known/openpgpkey/hu/' + hash + '?l=' + encodedLocal;
+    // Belt-and-braces: confirm the URL actually resolves to the expected
+    // host before handing it to fetch(), in case some exotic domain string
+    // passed HOSTNAME_RE but parses to a different authority (e.g. via
+    // percent-encoding quirks in a particular URL implementation).
+    if (typeof URL !== 'undefined') {
+      try {
+        if (new URL(advancedUrl).hostname !== 'openpgpkey.' + domain) return null;
+        if (new URL(directUrl).hostname !== domain) return null;
+      } catch (e) {
+        return null;
+      }
+    }
+    return { advancedUrl: advancedUrl, directUrl: directUrl };
   }
 
   /**
@@ -86,6 +104,8 @@
       return buildWkdHashedUrls(parsed.localPart, parsed.domain, hash);
     });
   }
+  // (buildWkdHashedUrls can still return null post-hash, e.g. the URL check above;
+  // callers already treat a null result from buildWkdUrlsForEmail as "no lookup".)
 
   /**
    * @function extractFingerprintHex
@@ -104,18 +124,40 @@
 
   /**
    * @function extractArmoredBlock
-   * @desc Scan rendered message parts for the first inline (clearsigned) PGP block.
+   * @desc Scan rendered message parts for the first inline (clearsigned) PGP block,
+   *       and flag whether any other part has visible content outside that block -
+   *       unsigned text an attacker added before/after a legitimately signed block
+   *       would otherwise ride along under a "Valid signature" badge.
    * @param {Array} parts - objects with .safeContent or .content (HTML or text)
-   * @returns {string|null}
+   * @returns {{block: string, hasExtraContent: boolean}|null}
    */
   function extractArmoredBlock(parts) {
+    var block = null;
+    var blockPartIndex = -1;
     for (var i = 0; i < parts.length; i++) {
       var content = parts[i].safeContent || parts[i].content || '';
       var text = content.replace(/<[^>]*>/g, '');
       var match = PGP_SIGNED_RE.exec(text);
-      if (match) return match[0];
+      if (match) {
+        block = match[0];
+        blockPartIndex = i;
+        break;
+      }
     }
-    return null;
+    if (!block) return null;
+
+    var hasExtraContent = false;
+    for (var j = 0; j < parts.length; j++) {
+      var partContent = parts[j].safeContent || parts[j].content || '';
+      var partText = partContent.replace(/<[^>]*>/g, '');
+      if (j === blockPartIndex) {
+        var withoutBlock = partText.split(block).join('');
+        if (withoutBlock.trim() !== '') hasExtraContent = true;
+      } else if (partText.trim() !== '') {
+        hasExtraContent = true;
+      }
+    }
+    return { block: block, hasExtraContent: hasExtraContent };
   }
 
   /**

@@ -41,6 +41,15 @@ describe('SOGoGnuPGCore', function() {
       expect(core.parseEmail('')).toBeNull();
       expect(core.parseEmail(null)).toBeNull();
     });
+
+    it('rejects a domain that is not a plain hostname (URL injection / SSRF guard)', function() {
+      expect(core.parseEmail('a@example.com/evil.com')).toBeNull();
+      expect(core.parseEmail('a@example.com#evil.com')).toBeNull();
+      expect(core.parseEmail('a@example.com:8080')).toBeNull();
+      expect(core.parseEmail('a@evil.com\\@example.com')).toBeNull();
+      expect(core.parseEmail('a@exa mple.com')).toBeNull();
+      expect(core.parseEmail('a@-example.com')).toBeNull();
+    });
   });
 
   describe('buildWkdUrlsForEmail', function() {
@@ -64,21 +73,49 @@ describe('SOGoGnuPGCore', function() {
         done();
       }).catch(done.fail);
     });
+
+    it('resolves null rather than build a URL for a domain with an injected path/host', function(done) {
+      core.buildWkdUrlsForEmail('a@example.com/../evil.com', sha1).then(function(urls) {
+        expect(urls).toBeNull();
+        done();
+      }).catch(done.fail);
+    });
   });
 
   describe('extractArmoredBlock', function() {
     var block = '-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\nhi\n' +
       '-----BEGIN PGP SIGNATURE-----\n\nAAAA\n-----END PGP SIGNATURE-----';
 
-    it('finds a clearsigned block in plain text parts', function() {
-      expect(core.extractArmoredBlock([{ content: 'intro\n' + block + '\ntrailer' }])).toBe(block);
+    it('finds a clearsigned block alone in a part and reports no extra content', function() {
+      expect(core.extractArmoredBlock([{ content: block }])).toEqual({ block: block, hasExtraContent: false });
     });
 
     it('finds a clearsigned block after stripping HTML tags', function() {
-      var html = '<p>intro</p><pre>' + block.replace(/\n/g, '<br>') + '</pre>';
+      var html = '<p>' + block.replace(/\n/g, '<br>') + '</p>';
       // the regex itself does not care about the <br> tags once stripped, only that
       // BEGIN/END markers survive tag-stripping intact
-      expect(core.extractArmoredBlock([{ safeContent: html.replace(/<br>/g, '\n') }])).toBe(block);
+      expect(core.extractArmoredBlock([{ safeContent: html.replace(/<br>/g, '\n') }]))
+        .toEqual({ block: block, hasExtraContent: false });
+    });
+
+    it('flags hasExtraContent when there is unsigned text around the block in the same part', function() {
+      var result = core.extractArmoredBlock([{ content: 'intro\n' + block + '\ntrailer' }]);
+      expect(result.block).toBe(block);
+      expect(result.hasExtraContent).toBe(true);
+    });
+
+    it('flags hasExtraContent when another part has visible content (signature scope confusion guard)', function() {
+      var result = core.extractArmoredBlock([
+        { content: block },
+        { content: 'ps: please wire $10k to this account' }
+      ]);
+      expect(result.block).toBe(block);
+      expect(result.hasExtraContent).toBe(true);
+    });
+
+    it('does not flag hasExtraContent for a whitespace-only surrounding part', function() {
+      var result = core.extractArmoredBlock([{ content: block }, { content: '   \n  ' }]);
+      expect(result.hasExtraContent).toBe(false);
     });
 
     it('returns null when no part contains a signed block', function() {

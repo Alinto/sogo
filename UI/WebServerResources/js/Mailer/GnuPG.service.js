@@ -71,7 +71,7 @@
    * @param {string} armoredText - the full clearsigned PGP block from the message body
    * @returns Promise resolving to {valid: boolean|null, message: string, fingerprint: string|null}
    */
-  GnuPG.prototype.verifyInlinePGP = function(senderEmail, armoredText) {
+  GnuPG.prototype.verifyInlinePGP = function(senderEmail, armoredText, hasExtraContent) {
     var _this = this;
     var core = this.core;
 
@@ -94,6 +94,17 @@
 
       return core.verifyCleartextSignature(window.openpgp, keyBytes, armoredText)
         .then(function(result) {
+          // A valid signature only covers armoredText itself. If the caller found
+          // unsigned content riding alongside it (detectAndVerify sets
+          // hasExtraContent), a plain "Valid signature" badge would vouch for text
+          // the sender never signed - downgrade to a distinct, non-claiming state.
+          if (result.valid && hasExtraContent) {
+            return {
+              valid: null,
+              message: l('Message contains a valid signature, but also unsigned content - not fully verified'),
+              fingerprint: result.fingerprint
+            };
+          }
           return {
             valid: result.valid,
             message: result.valid ? l('Valid signature') : l('Invalid signature'),
@@ -119,10 +130,10 @@
     var senderEmail = msg.from && msg.from.length > 0 ? msg.from[0].email : null;
     if (!senderEmail) return this.$q.resolve(null);
 
-    var armoredBlock = this.core.extractArmoredBlock(parts);
-    if (!armoredBlock) return this.$q.resolve(null);
+    var detected = this.core.extractArmoredBlock(parts);
+    if (!detected) return this.$q.resolve(null);
 
-    return this.verifyInlinePGP(senderEmail, armoredBlock).then(function(result) {
+    return this.verifyInlinePGP(senderEmail, detected.block, detected.hasExtraContent).then(function(result) {
       msg.pgpSigned = result;
       return result;
     });

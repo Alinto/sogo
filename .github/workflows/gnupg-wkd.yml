@@ -61,14 +61,17 @@ jobs:
         # so it needs an explicit, ordered entry - see Gruntfile.js.
         working-directory: UI/WebServerResources
         run: |
-          core_line=$(grep -n 'SOGoGnuPGCore=factory' js/Mailer.services.js | head -1 | cut -d: -f1)
-          service_line=$(grep -n 'angular.module("SOGo.MailerUI").factory("GnuPG"' js/Mailer.services.js | head -1 | cut -d: -f1)
-          if [ -z "$core_line" ] || [ -z "$service_line" ]; then
+          # uglify:dev concatenates the whole bundle onto one physical line,
+          # so grep -n line numbers are useless here (both markers report
+          # "line 1") - compare byte offsets instead.
+          core_offset=$(grep -bo 'SOGoGnuPGCore=factory' js/Mailer.services.js | head -1 | cut -d: -f1)
+          service_offset=$(grep -bo 'factory("GnuPG"' js/Mailer.services.js | head -1 | cut -d: -f1)
+          if [ -z "$core_offset" ] || [ -z "$service_offset" ]; then
             echo "Could not find GnuPG.core.js and/or GnuPG.service.js markers in the built bundle" >&2
             exit 1
           fi
-          if [ "$core_line" -ge "$service_line" ]; then
-            echo "GnuPG.core.js (line $core_line) must load before GnuPG.service.js (line $service_line) in js/Mailer.services.js" >&2
+          if [ "$core_offset" -ge "$service_offset" ]; then
+            echo "GnuPG.core.js (byte $core_offset) must load before GnuPG.service.js (byte $service_offset) in js/Mailer.services.js" >&2
             exit 1
           fi
-          echo "OK: GnuPG.core.js (line $core_line) loads before GnuPG.service.js (line $service_line)"
+          echo "OK: GnuPG.core.js (byte $core_offset) loads before GnuPG.service.js (byte $service_offset)"
