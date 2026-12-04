@@ -8,13 +8,23 @@ on:
   push:
     branches:
       - feature/openpgp-wkd-support
-  pull_request:
-    paths:
+    paths: &feature_paths
       - 'UI/WebServerResources/js/Mailer/GnuPG*'
       - 'UI/WebServerResources/js/Mailer/MessageController.js'
+      - 'UI/WebServerResources/js/Preferences/Preferences.service.js'
       - 'UI/WebServerResources/Gruntfile.js'
       - 'UI/WebServerResources/package.json'
       - '.github/workflows/gnupg-wkd.yml'
+  pull_request:
+    paths: *feature_paths
+
+# With PR #436 open against Alinto/sogo:master, a push to this branch fires
+# both the push trigger above and a pull_request "synchronize" event for the
+# same commit - two redundant runs otherwise. Cancel the stale one so only
+# the latest run per ref/PR survives.
+concurrency:
+  group: gnupg-wkd-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   unit-tests:
