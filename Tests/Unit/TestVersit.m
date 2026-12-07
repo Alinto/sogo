@@ -28,6 +28,41 @@
 @interface TestVersit : SOGoTest
 @end
 
+/* Whether a versit string is the prefix, the named values in any order,
+   separated by semicolons, and the suffix: the named values of an element
+   come in the order of the keys of their dictionary, which depends on the
+   hash function of the Foundation library. */
+static BOOL
+hasNamedValues (NSString *versit, NSString *prefix, NSArray *named,
+                NSString *suffix)
+{
+  NSString *values;
+  NSUInteger count, max;
+
+  if ([versit length] < [prefix length] + [suffix length]
+      || ![versit hasPrefix: prefix] || ![versit hasSuffix: suffix])
+    return NO;
+
+  values = [versit substringWithRange:
+                     NSMakeRange ([prefix length],
+                                  [versit length] - [prefix length]
+                                  - [suffix length])];
+  if ([values length] != [[named componentsJoinedByString: @";"] length])
+    return NO;
+
+  /* Each one between separators, which the values escape */
+  values = [NSString stringWithFormat: @";%@;", values];
+  max = [named count];
+  for (count = 0; count < max; count++)
+    if ([values rangeOfString:
+                  [NSString stringWithFormat: @";%@;",
+                            [named objectAtIndex: count]]].location
+        == NSNotFound)
+      return NO;
+
+  return YES;
+}
+
 @implementation TestVersit
 
 - (void) test_rendering
@@ -83,8 +118,12 @@
   result = [renderer render: element];
   error = [NSString stringWithFormat: @"string '%@' elements not the same as in 'ELEM:NAMED1=1,2,3;NAMED2=1\\,2\\,3;NAMED3=text1\\;text2'",
                     result];
-  testWithMessage([result isEqual: @"ELEM:NAMED1=1,2,3;NAMED2=1\\,2\\,3;NAMED3=text1\\;text2\r\n"]
-                  || [result isEqual: @"ELEM:NAMED3=text1\\;text2;NAMED1=1,2,3;NAMED2=1\\,2\\,3\r\n"],
+  testWithMessage(hasNamedValues (result, @"ELEM:",
+                                  [NSArray arrayWithObjects:
+                                             @"NAMED1=1,2,3",
+                                             @"NAMED2=1\\,2\\,3",
+                                             @"NAMED3=text1\\;text2", nil],
+                                  @"\r\n"),
                   error);
 
   /* 6. values with 1 ordered value with a whitespace starting subvalues */
@@ -181,9 +220,10 @@
 
   versit = @"BEGIN:GROUP1\r\nN:NAMED1=subvalue;NAMED2=subvalue1,subvalue2\r\nEND:GROUP1";
   group = [CardGroup parseSingleFromSource: versit];
-  /* we avoid this test here as nothing guarantees that the order of named
-     values will be preserved... */
-  // testEquals([group versitString], versit);
+  test(hasNamedValues ([group versitString], @"BEGIN:GROUP1\r\nN:",
+                       [NSArray arrayWithObjects: @"NAMED1=subvalue",
+                                @"NAMED2=subvalue1,subvalue2", nil],
+                       @"\r\nEND:GROUP1"));
   element = [group firstChildWithTag: @"n"];
   testEquals([element flattenedValueAtIndex: 0 forKey: @"NAMED1"], @"subvalue");
   testEquals([element valuesAtIndex: 0 forKey: @"named2"],
