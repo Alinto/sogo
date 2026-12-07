@@ -119,6 +119,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "NSDate+ActiveSync.h"
 #include "NSString+ActiveSync.h"
 #include "SOGoMailObject+ActiveSync.h"
+#include "SOGoActiveSyncDispatcher+Find.h"
 
 #import <GDLContentStore/GCSChannelManager.h>
 #import <GDLContentStore/GCSFolderManager.h>
@@ -4336,6 +4337,15 @@ void handle_eas_terminate(int signum)
 
   // We make sure our cache table exists
   [self ensureFolderTableExists];
+
+  // libwbxml doesn't know the Find code page, so Find is decoded and
+  // encoded by -processFind:inResponse: itself.
+  if ([cmdName caseInsensitiveCompare: @"Find"] == NSOrderedSame)
+    {
+      [theResponse setHeader: @"application/vnd.ms-sync.wbxml"  forKey: @"Content-Type"];
+      [self processFind: [theRequest content]  inResponse: theResponse];
+      goto return_response;
+    }
 
   //
   // If the MS-ASProtocolVersion header is set to "12.1", the body of the SendMail request is
