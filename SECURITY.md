@@ -3,7 +3,7 @@
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability, please report it by email to
-**bugs@sogo.nu**.
+**security@sogo.nu**.
 
 Please do **not** open a public issue for security issues.
 
