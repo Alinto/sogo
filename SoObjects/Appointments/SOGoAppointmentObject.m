@@ -130,6 +130,72 @@
   return [[self calendar: NO secure: NO] eventWithRecurrenceID: recID];
 }
 
+//
+// Returns the organizer of the first event of the calendar that has one.
+// With some clients, the organizer is only set in an occurrence.
+//
+static iCalPerson *_organizerInCalendar (iCalCalendar *calendar)
+{
+  NSArray *events;
+  iCalPerson *organizer;
+  int count, max;
+
+  events = [calendar events];
+  max = [events count];
+  for (count = 0; count < max; count++)
+    {
+      organizer = [[events objectAtIndex: count] organizer];
+      if ([[organizer rfc822Email] length])
+        return organizer;
+    }
+
+  return nil;
+}
+
+//
+// Returns YES if theObject, found in another user's calendar, is a copy of the
+// event theUID organized by theOrganizer. Without this check, a user could
+// overwrite or delete any event of another user by reusing its UID or its
+// resource name in an event they organize.
+//
+- (BOOL) _object: (SOGoAppointmentObject *) theObject
+   isCopyOfEvent: (NSString *) theUID
+   fromOrganizer: (iCalPerson *) theOrganizer
+{
+  iCalCalendar *calendar;
+  iCalPerson *organizer;
+  NSArray *events;
+  NSString *uid, *otherUid;
+
+  calendar = [theObject calendar: NO secure: NO];
+  events = [calendar events];
+  if (![events count] || ![theUID length]
+      || ![[[events objectAtIndex: 0] uid] isEqualToString: theUID])
+    return NO;
+
+  organizer = _organizerInCalendar (calendar);
+  if (!organizer || ![[theOrganizer rfc822Email] length])
+    return NO;
+
+  uid = [organizer uidInContext: context];
+  otherUid = [theOrganizer uidInContext: context];
+  if (uid && otherUid)
+    return [uid caseInsensitiveCompare: otherUid] == NSOrderedSame;
+
+  return [[organizer rfc822Email] caseInsensitiveCompare: [theOrganizer rfc822Email]] == NSOrderedSame;
+}
+
+//
+// The event as it is stored, before the changes of the current request.
+//
+- (iCalCalendar *) _storedCalendar
+{
+  if (!originalCalendar && [content length])
+    ASSIGN (originalCalendar, [iCalCalendar parseSingleFromSource: content]);
+
+  return originalCalendar;
+}
+
 - (SOGoAppointmentObject *) _lookupEvent: (NSString *) eventUID
 				  forUID: (NSString *) uid
 {
@@ -197,6 +263,19 @@
       iCalendarToSave = nil;
       user = [SOGoUser userWithLogin: theUID];
       attendeeObject = [self _lookupEvent: [newEvent uid] forUID: theUID];
+
+      // Only update the attendee's copy of this event, never another event
+      // found by its UID or resource name
+      if (![attendeeObject isNew]
+          && ![self _object: attendeeObject
+              isCopyOfEvent: [newEvent uid]
+              fromOrganizer: _organizerInCalendar ([newEvent parent])])
+        {
+          [self warnWithFormat: @"Event %@ in %@'s calendar is not a copy of event %@ from the same organizer - skipping update",
+                [attendeeObject nameInContainer], theUID, [newEvent uid]];
+          return;
+        }
+
       attendee = [newEvent userAsAttendee: user];
       rq = [context request];
 
@@ -325,6 +404,27 @@
       object = [folder lookupName: nameInContainer
                         inContext: context
                           acquire: NO];
+
+      // Only delete the attendee's copy of this event, never another event
+      // stored under the same resource name
+      if (![object isKindOfClass: [NSException class]] && ![object isNew])
+        {
+          iCalCalendar *storedCalendar;
+          NSArray *storedEvents;
+
+          storedCalendar = [self _storedCalendar];
+          storedEvents = [storedCalendar events];
+          if (![storedEvents count]
+              || ![self _object: object
+                  isCopyOfEvent: [[storedEvents objectAtIndex: 0] uid]
+                  fromOrganizer: _organizerInCalendar (storedCalendar)])
+            {
+              [self warnWithFormat: @"Event %@ in %@'s calendar is not a copy of this event from the same organizer - skipping delete",
+                    nameInContainer, theUID];
+              return;
+            }
+        }
+
       if (![object isKindOfClass: [NSException class]])
         {
           if (recurrenceId == nil)
@@ -1311,6 +1411,33 @@ inRecurrenceExceptionsForEvent: (iCalEvent *) theEvent
   error = nil;
 
   eventObject = [self _lookupEvent: eventUID forUID: uid];
+
+  // Only update a copy of this event from the same organizer, in which the
+  // user who answers is already an attendee
+  if (![eventObject isNew])
+    {
+      iCalCalendar *storedCalendar;
+      NSArray *storedEvents;
+      BOOL isAttendee;
+      int count;
+
+      isAttendee = NO;
+      storedCalendar = [eventObject calendar: NO secure: NO];
+      storedEvents = [storedCalendar events];
+      for (count = 0; !isAttendee && count < [storedEvents count]; count++)
+        isAttendee = ([[storedEvents objectAtIndex: count] userAsAttendee: theOwnerUser] != nil);
+
+      if (!isAttendee
+          || ![self _object: eventObject
+              isCopyOfEvent: eventUID
+              fromOrganizer: _organizerInCalendar ([self calendar: NO secure: NO])])
+        {
+          [self warnWithFormat: @"Event %@ in %@'s calendar is not a copy of event %@ from the same organizer with %@ as attendee - skipping update",
+                [eventObject nameInContainer], uid, eventUID, [theOwnerUser login]];
+          return nil;
+        }
+    }
+
   if (![eventObject isNew])
     {
       if (recurrenceId == nil)
