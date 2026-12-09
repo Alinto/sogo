@@ -400,7 +400,8 @@ unsigned char GetRruleMonthNum(unsigned char a, unsigned char b) {
 
               // Sequence
               filedata = MAPIFindUserProp(&(tnef.MapiProperties), PROP_TAG(PT_LONG, 0x8201));
-              if (filedata != MAPI_UNDEFINED)
+              // A property with no value has no data to read
+              if (filedata != MAPI_UNDEFINED && filedata->data != NULL && filedata->size > 0)
                 {
                   [vcalendar appendFormat: @"SEQUENCE:%i\n", (int)*filedata->data];
                 }
