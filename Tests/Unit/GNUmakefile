@@ -15,6 +15,7 @@ $(TEST_TOOL)_OBJC_FILES += \
 	SOGoTestRunner.m \
 	SaxXMLReaderFactory+SOGoTests.m \
 	../../SoObjects/Mailer/NSString+Mail.m \
+	../../SoObjects/Mailer/NSData+Mail.m \
 	\
 	TestVersit.m \
 	TestiCalTimeZonePeriod.m \
@@ -29,6 +30,7 @@ $(TEST_TOOL)_OBJC_FILES += \
 	\
 	TestNGNetUtlilities.m \
 	TestNSData+Crypto.m \
+	TestNSData+Mail.m \
 	TestNSString+Crypto.m \
 	TestNSString+URLEscaping.m \
 	TestNSString+Utilities.m \
