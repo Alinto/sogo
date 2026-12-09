@@ -99,6 +99,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #import <Contacts/SOGoContactObject.h>
 #import <Contacts/SOGoContactSourceFolder.h>
 
+#import <Appointments/SOGoEMailAlarmsManager.h>
+#import <SOGo/NSData+Crypto.h>
+#import <SOGo/NSCalendarDate+SOGo.h>
+#import <NGMime/NSData+RFC822.h>
+#import <GDLContentStore/GCSFolder.h>
 #import <Mailer/SOGoMailAccount.h>
 #import <Mailer/SOGoMailAccounts.h>
 #import <Mailer/SOGoMailBodyPart.h>
@@ -2079,6 +2084,170 @@ void handle_eas_terminate(int signum)
 
 
 //
+// Use an attachment without an iTIP METHOD. Reading a recovery copy must
+// not schedule the meeting again or send mail to its guests.
+- (NSData *) trashMessageForEvent: (SOGoAppointmentObject *) event
+                         moveKey: (NSString *) key
+                       messageId: (NSString *) messageId
+{
+  NSString *subject, *encoded, *headers;
+  iCalEvent *component;
+  NSData *calendarData;
+
+  component = [[[event calendar: NO secure: YES] events] firstObject];
+  subject = [[([component summary] ?: @"") componentsSeparatedByCharactersInSet:
+                [NSCharacterSet newlineCharacterSet]] componentsJoinedByString: @" "];
+  calendarData = [[event contentAsString] dataUsingEncoding: NSUTF8StringEncoding];
+  encoded = [calendarData base64EncodedStringWithOptions: NSDataBase64Encoding76CharacterLineLength];
+  headers = [NSString stringWithFormat:
+    @"From: SOGo <calendar-archive@sogo.invalid>\r\n"
+     "Date: %@\r\nMessage-ID: %@\r\nX-SOGo-Calendar-Move: %@\r\n"
+     "Subject: %@\r\nMIME-Version: 1.0\r\n"
+     "Content-Type: application/octet-stream; name=\"event.ics\"\r\n"
+     "Content-Disposition: attachment; filename=\"event.ics\"\r\n"
+     "Content-Transfer-Encoding: base64\r\n\r\n%@\r\n",
+    [[event creationDate] rfc822DateString], messageId, key,
+    [subject asQPSubjectString: @"utf-8"], encoded];
+  return [[headers dataUsingEncoding: NSUTF8StringEncoding] dataByEnsuringCRLFLineEndings];
+}
+
+// A second worker can append the same revision concurrently. Both select
+// the lowest genuine UID. Only discard an extra copy we appended ourselves.
+- (NSNumber *) archivedUIDInTrash: (SOGoMailFolder *) trash
+                         matching: (EOQualifier *) qualifier
+                          message: (NSData *) message
+{
+  NSArray *matches;
+  NSNumber *uid;
+  SOGoMailObject *object;
+  NSData *stored;
+
+  matches = [trash fetchUIDsMatchingQualifier: qualifier sortOrdering: nil];
+  if (![matches isKindOfClass: [NSArray class]])
+    return nil;
+  matches = [matches sortedArrayUsingSelector: @selector(compare:)];
+  if (!message)
+    return [matches lastObject] ?: [NSNumber numberWithInt: 0];
+  for (uid in matches)
+    {
+      object = [trash lookupName: [uid stringValue] inContext: context acquire: NO];
+      if (![object isKindOfClass: [SOGoMailObject class]])
+        continue;
+      stored = [object content];
+      if ([stored isKindOfClass: [NSData class]] &&
+          [message isEqual: [stored dataByEnsuringCRLFLineEndings]])
+        return uid;
+    }
+  return [NSNumber numberWithInt: 0];
+}
+
+// Outlook moves a cancelled appointment to its IMAP Deleted Items folder.
+// Archive the original iCalendar payload there before removing the calendar row.
+- (int) moveEvent: (NSString *) easId
+       fromFolder: (NSString *) calendarId
+          toTrash: (NSString *) destinationId
+         metadata: (NSDictionary *) metadata
+    destinationId: (NSString **) resultId
+{
+  SOGoMailAccounts *accounts;
+  SOGoMailAccount *account;
+  SOGoMailFolder *trash;
+  SOGoAppointmentFolder *folder;
+  SOGoAppointmentObject *event;
+  NSString *user, *serverId, *key, *content, *identity;
+  NSNumber *uid;
+  NGImap4Client *client;
+  EOQualifier *query;
+  NSData *message;
+  NSDictionary *response;
+  NSString *trashName, *messageId;
+  unsigned int appendedUID;
+
+  accounts = [[[context activeUser] homeFolderInContext: context] lookupName: @"Mail" inContext: context acquire: NO];
+  account = [accounts lookupName: @"0" inContext: context acquire: NO];
+  if (![account isKindOfClass: [SOGoMailAccount class]])
+    return 2;
+  trashName = [account trashFolderNameInContext: context];
+  if (![trashName length] || ![destinationId length])
+    return 2;
+  if (![[[account imapFolderGUIDs] objectForKey: [@"folder" stringByAppendingString: trashName]]
+         isEqual: [@"folder" stringByAppendingString: destinationId]])
+    return 2;
+
+  trash = (SOGoMailFolder *)[account trashFolderInContext: context];
+  if (![trash isKindOfClass: [SOGoMailFolder class]])
+    return 2;
+  folder = [self collectionFromId: calendarId type: ActiveSyncEventFolder];
+  user = [[context activeUser] login];
+  // Only copy full meeting details from the authenticated owner's calendar.
+  if (![folder isKindOfClass: [SOGoAppointmentFolder class]] ||
+      ![[folder ownerInContext: context] isEqualToString: user])
+    return 1;
+
+  serverId = [[[metadata objectForKey: @"UidCache"] allKeysForObject: easId] lastObject];
+  if (!serverId)
+    serverId = easId;
+  event = [folder lookupName: [serverId sanitizedServerIdWithType: ActiveSyncEventFolder]
+                   inContext: context acquire: NO];
+  identity = [NSString stringWithFormat: @"%@\n%@\n%@", user, calendarId, easId];
+  key = [NSData encodeDataAsHexString: [[identity dataUsingEncoding: NSUTF8StringEncoding] asSHA256]];
+  if ([event isKindOfClass: [SOGoAppointmentObject class]] && ![event isNew])
+    content = [event contentAsString];
+  else
+    content = nil;
+
+  // A lost response can arrive after the source has already been deleted.
+  // Search the actual destination, including after a worker restart.
+  message = nil;
+  if (content)
+    {
+      NSData *digest = [[content dataUsingEncoding: NSUTF8StringEncoding] asSHA256];
+      messageId = [NSString stringWithFormat: @"<%@.%@@sogo.invalid>", key, [NSData encodeDataAsHexString: digest]];
+      query = [EOQualifier qualifierWithQualifierFormat: @"(message-id = %@) AND NOT (flags = %@)",
+                           messageId, @"deleted"];
+      message = [self trashMessageForEvent: event moveKey: key messageId: messageId];
+    }
+  else
+    query = [EOQualifier qualifierWithQualifierFormat: @"(x-sogo-calendar-move = %@) AND NOT (flags = %@)",
+                         key, @"deleted"];
+  uid = [self archivedUIDInTrash: trash matching: query message: message];
+  if (!uid)
+    return 7;
+  if (!content && ![uid unsignedIntValue])
+    return 1;
+
+  if (content && ![uid unsignedIntValue])
+    {
+      client = [[trash imap4Connection] client];
+      response = [client append: message toFolder: trashName withFlags: nil];
+      if (![[response objectForKey: @"result"] boolValue])
+        return 7;
+      uid = [self archivedUIDInTrash: trash matching: query message: message];
+      if (![uid unsignedIntValue])
+        return 7;
+      appendedUID = 0;
+      if ([[[[response objectForKey: @"RawResponse"] objectForKey: @"ResponseResult"] objectForKey: @"flag"] hasPrefix: @"APPENDUID "])
+        appendedUID = [trash IMAP4IDFromAppendResult: response];
+      if (appendedUID && appendedUID != [uid unsignedIntValue])
+        [client storeUid: appendedUID add: [NSNumber numberWithBool: YES] flags: [NSArray arrayWithObject: @"Deleted"]];
+    }
+
+  if (content)
+    {
+      NSDictionary *current;
+      current = [[folder ocsFolder] recordOfEntryWithName: [event nameInContainer]];
+      if (current && ![content isEqualToString: [current objectForKey: @"c_content"]])
+        return 7;
+      if (current && [event delete])
+        return 7;
+      // Outlook already sends the iTIP cancellation in a separate SendMail.
+      if ([[SOGoSystemDefaults sharedSystemDefaults] enableEMailAlarms])
+        [[SOGoEMailAlarmsManager sharedEMailAlarmsManager] deleteAlarmsFromComponent: event];
+    }
+  *resultId = [uid stringValue];
+  return 3;
+}
+
 // <?xml version="1.0"?>
 // <!DOCTYPE ActiveSync PUBLIC "-//MICROSOFT//DTD ActiveSync//EN" "http://www.microsoft.com/">
 // <MoveItems xmlns="Move:">
@@ -2156,7 +2325,18 @@ void handle_eas_terminate(int signum)
 
       [s appendString: @"<Response>"];
 
-      if (srcFolderType == ActiveSyncMailFolder && dstFolderType == ActiveSyncMailFolder)
+      if (srcFolderType == ActiveSyncEventFolder && dstFolderType == ActiveSyncMailFolder)
+        {
+          int status;
+          dstMessageId = nil;
+          status = [self moveEvent: srcMessageId fromFolder: srcFolderId toTrash: dstFolderId
+                          metadata: srcFolderMetadata destinationId: &dstMessageId];
+          [s appendFormat: @"<SrcMsgId>%@</SrcMsgId><Status>%d</Status>",
+             [srcMessageId activeSyncRepresentationInContext: context], status];
+          if (dstMessageId)
+            [s appendFormat: @"<DstMsgId>%@</DstMsgId>", dstMessageId];
+        }
+      else if (srcFolderType == ActiveSyncMailFolder && dstFolderType == ActiveSyncMailFolder)
         {
           NGImap4Client *client;
           id currentCollection;
