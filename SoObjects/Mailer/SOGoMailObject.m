@@ -1053,37 +1053,15 @@ static BOOL debugSoParts       = NO;
 - (NSString *) stringForData: (NSData *) _data
 		    partInfo: (NSDictionary *) _info
 {
-  NSString *charset, *s;
-  NSData *mailData;
+  NSString *charset;
 
-  if ([_data isNotNull])
-    {
-      mailData
-	= [_data bodyDataFromEncoding: [_info objectForKey: @"encoding"]];
+  if (![_data isNotNull])
+    return nil;
 
-      charset = [[_info valueForKey: @"parameterList"] valueForKey: @"charset"];
-      if (![charset length])
-	{
-	  s = nil;
-	}
-      else
-	{
-	  s = [NSString stringWithData: mailData usingEncodingNamed: charset];
-	}
+  charset = [[_info valueForKey: @"parameterList"] valueForKey: @"charset"];
 
-      // If it has failed, we try at least using UTF-8. Normally, this can NOT fail.
-      // Unfortunately, it seems to fail under GNUstep so we try latin1 if that's
-      // the case
-      if (!s)
-	s = [[[NSString alloc] initWithData: mailData encoding: NSUTF8StringEncoding] autorelease];
-
-      if (!s)
-	s = [[[NSString alloc] initWithData: mailData encoding: NSISOLatin1StringEncoding] autorelease];
-    }
-  else
-    s = nil;
-
-  return s;
+  return [[_data bodyDataFromEncoding: [_info objectForKey: @"encoding"]]
+           bodyStringFromCharset: charset];
 }
 
 - (NSDictionary *) stringifyTextParts: (NSDictionary *) _datas

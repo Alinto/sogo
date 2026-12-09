@@ -20,6 +20,7 @@
 
 #import <Foundation/NSArray.h>
 #import <Foundation/NSString.h>
+#import <Foundation/NSZone.h>
 
 #import <NGExtensions/NGBase64Coding.h>
 #import <NGExtensions/NGQuotedPrintableCoding.h>
@@ -27,6 +28,191 @@
 #import <NGExtensions/NSObject+Logs.h>
 
 #import "NSData+Mail.h"
+
+/*
+ * Detection of broken 8bit Cyrillic mail parts.
+ *
+ * A fair amount of mail user agents send Cyrillic text in a legacy 8bit
+ * charset (windows-1251 or koi8-r) while declaring another charset, usually
+ * UTF-8, or no charset at all. SOGo used to decode such parts as ISO-Latin-1
+ * (its last resort fallback), which renders unreadable mojibake.
+ *
+ * We detect windows-1251 and koi8-r before falling back to ISO-Latin-1. The
+ * detection is deliberately conservative: it only handles 8bit text that
+ * decodes to a plausible amount of Cyrillic letters containing common
+ * Russian bigrams, and only when one candidate is clearly better than the
+ * other. Any other content (including Western European 8bit text) keeps the
+ * previous ISO-Latin-1 fallback.
+ */
+
+/* Frequent Russian bigrams, lowercased Unicode code points, sorted. */
+static const unsigned int SOGoCommonCyrillicBigrams[] = {
+  0x0430043B, 0x04310435, 0x0431044B, 0x04320430, 0x04320435, 0x0432043E,
+  0x0433043E, 0x04340435, 0x04340438, 0x0434043E, 0x04350433, 0x04350435,
+  0x04350439, 0x0435043C, 0x0435043D, 0x04350440, 0x04350442, 0x04360435,
+  0x04370430, 0x04370438, 0x04380439, 0x0438043A, 0x0438043C, 0x0438043D,
+  0x04380440, 0x04380441, 0x04380442, 0x04380445, 0x043A0430, 0x043A0438,
+  0x043A043E, 0x043B0430, 0x043B0435, 0x043B0438, 0x043B043E, 0x043B0443,
+  0x043B044C, 0x043C0435, 0x043C0438, 0x043C043E, 0x043C0443, 0x043C044B,
+  0x043D0430, 0x043D0435, 0x043D0438, 0x043D043E, 0x043D0443, 0x043D044B,
+  0x043D044C, 0x043E0431, 0x043E0432, 0x043E0434, 0x043E0437, 0x043E0439,
+  0x043E043A, 0x043E043B, 0x043E043C, 0x043E043D, 0x043E043F, 0x043E0440,
+  0x043E0441, 0x043E0442, 0x043E0445, 0x043E0447, 0x043E0448, 0x043F043E,
+  0x043F0440, 0x043F0443, 0x04400430, 0x04400435, 0x04400438, 0x0440043E,
+  0x04400443, 0x0440044B, 0x0440044E, 0x0440044F, 0x04410430, 0x04410435,
+  0x04410438, 0x0441043A, 0x0441043E, 0x04410442, 0x04410443, 0x0441044B,
+  0x0441044F, 0x04420430, 0x04420435, 0x04420438, 0x0442043E, 0x04420443,
+  0x0442044B, 0x0442044C, 0x0442044F, 0x04430431, 0x04430433, 0x04430434,
+  0x0443043B, 0x0443043C, 0x0443043D, 0x0443043F, 0x04430440, 0x04430441,
+  0x04430442, 0x04430447, 0x04430448, 0x0443044E, 0x0446044B, 0x04470430,
+  0x04470435, 0x04470438, 0x0447043A, 0x0447043D, 0x04470442, 0x0447044C,
+  0x04480430, 0x04480435, 0x04480438, 0x0448043B, 0x0448043D, 0x04480442,
+  0x04490435, 0x04490438, 0x044B0432, 0x044B0435, 0x044B0439, 0x044B043C,
+  0x044B0445, 0x044C043D, 0x044C0441, 0x044C044E, 0x044F043B, 0x044F043C,
+  0x044F043D, 0x044F0441, 0x044F0442,
+};
+
+static BOOL SOGoIsCommonCyrillicBigram (unichar first, unichar second)
+{
+  static const NSUInteger count
+    = sizeof (SOGoCommonCyrillicBigrams) / sizeof (SOGoCommonCyrillicBigrams[0]);
+  unsigned int key;
+  NSUInteger mid, low, high;
+
+  key = (((unsigned int) first) << 16) | ((unsigned int) second);
+  low = 0;
+  high = count;
+  while (low < high)
+    {
+      mid = (low + high) / 2;
+      if (SOGoCommonCyrillicBigrams[mid] == key)
+        return YES;
+      if (SOGoCommonCyrillicBigrams[mid] < key)
+        low = mid + 1;
+      else
+        high = mid;
+    }
+
+  return NO;
+}
+
+static unichar SOGoLowercaseCyrillicUnichar (unichar character)
+{
+  if (character >= 0x0410 && character <= 0x042F)
+    return character + 0x20;
+  if (character == 0x0401)
+    return 0x0451;
+
+  return character;
+}
+
+/*
+ * Scores a decoded text: the number of common Russian bigrams per 100
+ * Cyrillic letters, penalized with the share of characters that only show
+ * up when a charset is decoded with the wrong table (C1 controls, box
+ * drawing, replacement characters). Returns -1 when the text cannot be a
+ * Cyrillic 8bit text.
+ */
+static int SOGoScoreCyrillicDecoding (NSString *text)
+{
+  unichar *characters, previous;
+  NSUInteger bigrams, bogus, cyrillic, i, length;
+  double score;
+
+  if (!text)
+    return -1;
+
+  length = [text length];
+  if (length == 0)
+    return -1;
+
+  characters = NSZoneMalloc (NULL, length * sizeof (unichar));
+  [text getCharacters: characters];
+
+  bigrams = 0;
+  bogus = 0;
+  cyrillic = 0;
+  previous = 0;
+  for (i = 0; i < length; i++)
+    {
+      unichar character;
+
+      character = characters[i];
+      if (character >= 0x0400 && character <= 0x04FF)
+        cyrillic++;
+      else if ((character >= 0x0080 && character <= 0x009F)
+               || (character >= 0x2500 && character <= 0x259F)
+               || character == 0xFFFD)
+        bogus++;
+
+      character = SOGoLowercaseCyrillicUnichar (character);
+      if (previous > 0 && SOGoIsCommonCyrillicBigram (previous, character))
+        bigrams++;
+      previous = character;
+    }
+
+  NSZoneFree (NULL, characters);
+
+  if (cyrillic < 5)
+    return -1;
+
+  score = ((double) bigrams / (double) cyrillic) * 100.0;
+  score -= ((double) bogus / (double) length) * 300.0;
+
+  return (int) score;
+}
+
+static NSString *SOGoDetectCyrillicCharset (NSData *data)
+{
+  static NSString * const candidateCharsets[] = { @"windows-1251", @"koi8-r" };
+  const unsigned char *bytes;
+  NSUInteger count, i, length;
+  BOOL has8bit;
+  int bestScore, score, secondScore;
+  NSString *bestCharset, *decoded;
+
+  length = [data length];
+  if (length == 0)
+    return nil;
+
+  bytes = [data bytes];
+  has8bit = NO;
+  for (i = 0; i < length && !has8bit; i++)
+    if (bytes[i] >= 0x80)
+      has8bit = YES;
+  if (!has8bit)
+    return nil;
+
+  count = sizeof (candidateCharsets) / sizeof (candidateCharsets[0]);
+  bestCharset = nil;
+  bestScore = -1;
+  secondScore = -1;
+  for (i = 0; i < count; i++)
+    {
+      decoded = [NSString stringWithData: data
+                      usingEncodingNamed: candidateCharsets[i]];
+      score = SOGoScoreCyrillicDecoding (decoded);
+      if (score > bestScore)
+        {
+          secondScore = bestScore;
+          bestScore = score;
+          bestCharset = candidateCharsets[i];
+        }
+      else if (score > secondScore)
+        secondScore = score;
+    }
+
+  /*
+    Require at least 30 common bigrams per 100 Cyrillic letters and a clear
+    win (1.5x) over the other candidate charset, otherwise keep ISO-Latin-1.
+  */
+  if (bestScore < 30)
+    return nil;
+  if (secondScore > 0 && bestScore < (secondScore * 3 / 2))
+    return nil;
+
+  return bestCharset;
+}
 
 @implementation NSData (SOGoMailUtilities)
 
@@ -59,6 +245,43 @@
   return decodedData;
 }
 
+/*
+ * Decodes a mail part without relying on its (possibly wrong) declared
+ * charset. Used as the fallback path of -bodyStringFromCharset:.
+ *
+ * UTF-8 is tried first, then the legacy 8bit Cyrillic charsets are detected,
+ * and ISO-Latin-1 is kept as the last resort for Western European content
+ * (some Outlook iCalendar invitations are wrongly declared as UTF-8 but are
+ * actually Latin-1).
+ */
+- (NSString *) bodyStringDetectingCharset
+{
+  NSString *bodyString, *detectedCharset;
+
+  bodyString = [[NSString alloc] initWithData: self
+                                     encoding: NSUTF8StringEncoding];
+  [bodyString autorelease];
+  if (bodyString)
+    return bodyString;
+
+  detectedCharset = SOGoDetectCyrillicCharset (self);
+  if ([detectedCharset length])
+    {
+      bodyString = [NSString stringWithData: self
+                          usingEncodingNamed: detectedCharset];
+      if ([bodyString length])
+        return bodyString;
+    }
+
+  bodyString = [[NSString alloc] initWithData: self
+                                     encoding: NSISOLatin1StringEncoding];
+  if (!bodyString)
+    [self errorWithFormat: @"an attempt to use"
+          @" NSISOLatin1StringEncoding as callback failed"];
+
+  return [bodyString autorelease];
+}
+
 - (NSString *) bodyStringFromCharset: (NSString *) charset
 {
   NSString *lcCharset, *bodyString;
@@ -71,32 +294,13 @@
   bodyString = [NSString stringWithData: self usingEncodingNamed: lcCharset];
   if (![bodyString length])
     {
-      /* UTF-8 is used as a 8bit fallback charset... */
-      bodyString = [[NSString alloc] initWithData: self
-                                         encoding: NSUTF8StringEncoding];
-      [bodyString autorelease];
-    }
-
-  if (!bodyString)
-    {
       /*
-        iCalendar invitations sent by Outlook 2002 have the annoying bug that the
-        mail states an UTF-8 content encoding but the actual iCalendar content is
-        encoding in Latin-1 (or Windows Western?).
-	
-        As a result the content decoding will fail (TODO: always?). In this case we
-        try to decode with Latin-1.
-        
-        Note: we could check for the Outlook x-mailer, but it was considered better
-        to try Latin-1 as a fallback in any case (be tolerant).
+        The declared charset is missing, unknown, or does not match the
+        actual content of the part (legacy 8bit Cyrillic mailers declaring
+        UTF-8 are a very common case). Try UTF-8 and the legacy Cyrillic
+        8bit charsets before falling back to ISO-Latin-1.
       */
-      
-      bodyString = [[NSString alloc] initWithData: self
-                                         encoding: NSISOLatin1StringEncoding];
-      if (!bodyString)
-        [self errorWithFormat: @"an attempt to use"
-              @" NSISOLatin1StringEncoding as callback failed"];
-      [bodyString autorelease];
+      bodyString = [self bodyStringDetectingCharset];
     }
 
   return bodyString;
@@ -129,7 +333,7 @@
 
 	  if (*cData == '=' && *(cData+1) == '?')
 	    {
-	      NSString *enc;
+	      NSString *enc, *partString;
 
 	      if (i > 1)
 		decodedString = [[[NSString alloc] initWithData: [self subdataWithRange: NSMakeRange(0, (i-1))]
@@ -172,15 +376,19 @@
 		  else
 		    d = [d dataByDecodingBase64];
 
-		  if (decodedString)
-		    {
-		      decodedString = [NSString stringWithFormat: @"%@%@",
-						decodedString, [NSString stringWithData: d
-								     usingEncodingNamed: enc]];
-		    }
-		  else
-		    decodedString = [NSString stringWithData: d
+		  partString = [NSString stringWithData: d
 					  usingEncodingNamed: enc];
+		  if (![partString length])
+		    /* The encoded word declares a charset that doesn't match
+		       its content; try to detect UTF-8 or a legacy Cyrillic
+		       8bit charset instead of mangling the header. */
+		    partString = [d bodyStringDetectingCharset];
+
+		  if (decodedString)
+		    decodedString = [NSString stringWithFormat: @"%@%@",
+						decodedString, partString];
+		  else
+		    decodedString = partString;
 
 		  j += 2; // skip "?="
 		  if (j < len)
@@ -196,16 +404,7 @@
 	    }
 	}
       if (!decodedString)
-	{
-	  decodedString
-	    = [[NSString alloc] initWithData: self
-				encoding: NSUTF8StringEncoding];
-	  if (!decodedString)
-	    decodedString
-	      = [[NSString alloc] initWithData: self
-				  encoding: NSISOLatin1StringEncoding];
-	  [decodedString autorelease];
-	}
+	decodedString = [self bodyStringDetectingCharset];
     }
   else
     decodedString = @"";

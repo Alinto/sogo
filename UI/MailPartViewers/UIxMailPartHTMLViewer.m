@@ -981,8 +981,12 @@ static NSString *_styleElementsForCSS (NSString *css)
 
   charset = [[bodyInfo objectForKey:@"parameterList"]
 	      objectForKey: @"charset"];
+
+  // Without a declared charset, let the decoding fallback (UTF-8, charset
+  // detection, then ISO-Latin-1) handle the content instead of feeding
+  // 8bit data to libxml2 as us-ascii.
   if (![charset length])
-    charset = @"us-ascii";
+    return XML_CHAR_ENCODING_ERROR;
 
   return _xmlCharsetForCharset([charset lowercaseString]);
 }
@@ -1030,18 +1034,11 @@ static NSString *_styleElementsForCSS (NSString *css)
 		    usingEncodingNamed: [[bodyInfo objectForKey:@"parameterList"]
 					  objectForKey: @"charset"]];
 
-      // In some rare cases (like #3276), we can get utterly broken email messages where
-      // HTML parts are wrongly encoded. We try to fall back to UTF-8 if that happens and
-      // if it still happens, we fall back to ISO-Latin-1.
+      // In some cases (like #3276), we can get utterly broken email messages
+      // where HTML parts are wrongly encoded. Try UTF-8 and the legacy
+      // Cyrillic 8bit charsets before falling back to ISO-Latin-1.
       if (!s)
-        {
-          s = [[NSString alloc] initWithData: preparsedContent  encoding: NSUTF8StringEncoding];
-
-          if (!s)
-            s = [[NSString alloc] initWithData: preparsedContent  encoding: NSISOLatin1StringEncoding];
-
-          AUTORELEASE(s);
-        }
+        s = [preparsedContent bodyStringDetectingCharset];
 
 #if BYTE_ORDER == BIG_ENDIAN
       preparsedContent = [s dataUsingEncoding: NSUTF16BigEndianStringEncoding];
@@ -1055,16 +1052,12 @@ static NSString *_styleElementsForCSS (NSString *css)
   // Let's sanitize the string to make sure libxml doesn't go havoc
   if (enc == XML_CHAR_ENCODING_UTF8)
     {
-      s = [[NSString alloc] initWithData: preparsedContent  encoding: NSUTF8StringEncoding];
-
-      // Again, In some rare cases (like #4513), we can get utterly broken email messages where
-      // HTML parts are wrongly encoded. We try to fall back to UTF-8 if that happens and
-      // if it still happens, we fall back to ISO-Latin-1.
-      if (!s)
-        s = [[NSString alloc] initWithData: preparsedContent  encoding: NSISOLatin1StringEncoding];
+      // In some cases (like #4513), we can get utterly broken email messages
+      // where HTML parts are wrongly encoded. bodyStringDetectingCharset
+      // also handles valid UTF-8, so it is used unconditionally here.
+      s = [preparsedContent bodyStringDetectingCharset];
 
       preparsedContent = [[[s cleanInvalidHTMLTags] safeString] dataUsingEncoding: NSUTF8StringEncoding];
-      RELEASE(s);
     }
 
   [handler setContentEncoding: enc];
@@ -1175,8 +1168,12 @@ static NSString *_styleElementsForCSS (NSString *css)
 
   charset = [[bodyInfo objectForKey:@"parameterList"]
 	      objectForKey: @"charset"];
+
+  // Without a declared charset, let the decoding fallback (UTF-8, charset
+  // detection, then ISO-Latin-1) handle the content instead of feeding
+  // 8bit data to libxml2 as us-ascii.
   if (![charset length])
-    charset = @"us-ascii";
+    return XML_CHAR_ENCODING_ERROR;
 
   return _xmlCharsetForCharset([charset lowercaseString]);
 }
@@ -1206,9 +1203,6 @@ static NSString *_styleElementsForCSS (NSString *css)
       encoding = [[part partInfo] valueForKey: @"encoding"];
     }
 
-  if (![encoding length])
-    encoding = @"us-ascii";
-
   handler = [_UIxHTMLMailContentHandler new];
   [handler setAttachmentIds: attachmentIds];
 
@@ -1216,7 +1210,12 @@ static NSString *_styleElementsForCSS (NSString *css)
   // we convert everything to UTF-16{LE,BE} so it passes
   // in libxml2 and also in characters: length: defined
   // in this file (that expects unichar:s)
-  enc = _xmlCharsetForCharset(encoding);
+  if ([encoding length])
+    enc = _xmlCharsetForCharset(encoding);
+  else
+    // Without a declared charset, let the decoding fallback (UTF-8,
+    // charset detection, then ISO-Latin-1) handle the content.
+    enc = XML_CHAR_ENCODING_ERROR;
   if (enc == XML_CHAR_ENCODING_ERROR)
     {
       NSString *s;
@@ -1224,7 +1223,12 @@ static NSString *_styleElementsForCSS (NSString *css)
       s = [NSString stringWithData: preparsedContent
 		    usingEncodingNamed: [[bodyInfo objectForKey:@"parameterList"]
 					  objectForKey: @"charset"]];
-      
+
+      // Same as in UIxMailPartHTMLViewer: try UTF-8 and the legacy Cyrillic
+      // 8bit charsets before falling back to ISO-Latin-1.
+      if (!s)
+        s = [preparsedContent bodyStringDetectingCharset];
+
 #if BYTE_ORDER == BIG_ENDIAN
       preparsedContent = [s dataUsingEncoding: NSUTF16BigEndianStringEncoding];
       enc = XML_CHAR_ENCODING_UTF16BE;
