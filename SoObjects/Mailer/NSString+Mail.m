@@ -632,39 +632,29 @@ convertChars (const char *oldString, unsigned int oldLength,
               unsigned int *newLength)
 {
   const char *currentChar, *upperLimit;
-  char *newString, *destChar, *reallocated;
-  unsigned int length, maxLength;
+  char *newString, *destChar;
+  size_t maxLength, newlines;
 
-  maxLength = oldLength + paddingBuffer;
+  upperLimit = oldString + oldLength;
+
+  // Each '\n' becomes "<br />" (5 more bytes): size the buffer for all of
+  // them, so that no write can go past its end
+  newlines = 0;
+  for (currentChar = oldString; currentChar < upperLimit; currentChar++)
+    if (*currentChar == '\n')
+      newlines++;
+
+  maxLength = (size_t) oldLength + 5 * newlines;
   newString = NSZoneMalloc (NULL, maxLength + 1);
   destChar = newString;
   currentChar = oldString;
 
-  length = 0;
-
-  upperLimit = oldString + oldLength;
   while (currentChar < upperLimit)
     {
       switch (*currentChar)
         {
         case '\r': break;
         case '\n':
-                   length = destChar - newString;
-                   if (length + paddingBuffer > maxLength - 6)
-                     {
-                       maxLength += paddingBuffer;
-                       reallocated = NSZoneRealloc (NULL, newString,
-                                                    maxLength + 1);
-                       if (reallocated)
-                         {
-                           newString = reallocated;
-                           destChar = newString + length;
-                         }
-                       else
-                         [NSException raise: NSMallocException
-                                     format: @"reallocation failed in %s",
-                           __PRETTY_FUNCTION__];
-                     }
                    strcpy (destChar, "<br />");
                    destChar += 6;
                    break;
