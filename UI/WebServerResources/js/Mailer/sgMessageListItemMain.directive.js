@@ -139,7 +139,7 @@
 
           // Mailbox name when in virtual mode
           if ($ctrl.mailboxNameElement)
-            $ctrl.mailboxNameElement.innerHTML = $ctrl.message.$mailbox.$displayName;
+            $ctrl.mailboxNameElement.textContent = $ctrl.message.$mailbox.$displayName;
 
           // Subject and sender or recipient when in Sent or Draft mailbox
           $ctrl.defineSubjectAndSenderElements();
