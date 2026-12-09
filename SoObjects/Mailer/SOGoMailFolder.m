@@ -2016,7 +2016,7 @@ static NSInteger _compareFetchResultsByUID (id entry1, id entry2, NSDictionary *
   int max, count;
 
   max = [properties count];
-  selectors = NSZoneMalloc (NULL, sizeof (max * sizeof (SEL)));
+  selectors = NSZoneMalloc (NULL, max * sizeof (SEL));
 
   for (count = 0; count < max; count++)
     selectors[count] = SOGoSelectorForPropertyGetter ([properties objectAtIndex: count]);
