@@ -478,13 +478,11 @@
         }
         if (index < vm.selectedFolder.$messages.length)
           previousMessage = vm.selectedFolder.$messages[index];
-        if (nextMessage) {
-          if (nextMessage.isread && previousMessage && !previousMessage.isread) {
-            nextIndex = index;
-            nextMessage = previousMessage;
-          }
-        }
-        else if (previousMessage) {
+        // Prefer the message that took the place of the removed one (the one
+        // below it in the list), whatever its read state, so that repeated
+        // deletions always move in the same direction. Fall back to the
+        // message above only when the removed message was the last one.
+        if (previousMessage) {
           nextIndex = index;
           nextMessage = previousMessage;
         }
