@@ -1547,7 +1547,7 @@ void handle_eas_terminate(int signum)
         {
           aFetch = [fetchRequests objectAtIndex: i];
           fileReference = [[[(id)[aFetch getElementsByTagName: @"FileReference"] lastObject] textValue] stringByUnescapingURL];
-          collectionId = [[(id)[theDocumentElement getElementsByTagName: @"CollectionId"] lastObject] textValue];
+          collectionId = [[(id)[aFetch getElementsByTagName: @"CollectionId"] lastObject] textValue];
           serverId = nil;
 
           // We might not have a CollectionId in our request if the ItemOperation (Fetch) is for getting
@@ -1557,7 +1557,7 @@ void handle_eas_terminate(int signum)
               NSString *longId;
               NSRange r;
 
-              longId = [[(id)[theDocumentElement getElementsByTagName: @"LongId"] lastObject] textValue];
+              longId = [[(id)[aFetch getElementsByTagName: @"LongId"] lastObject] textValue];
               r = [longId rangeOfString: @"+"  options: NSBackwardsSearch];
               collectionId = [longId substringToIndex: r.location];
               serverId = [longId substringFromIndex: r.location+1];
@@ -1623,7 +1623,7 @@ void handle_eas_terminate(int signum)
 
                       d = [currentBodyPart fetchBLOBWithPeek: YES];
 
-                      [s appendFormat: @"<Part>%d</Part>", i+1];
+                      [s appendFormat: @"<Part>%lu</Part>", (unsigned long)[partLength count]+1];
                       [partLength addObject: [NSNumber numberWithInteger: [d length]]];
                       [parts appendData: d];
                     }
@@ -1705,12 +1705,12 @@ void handle_eas_terminate(int signum)
                 serverId = [[(id)[aFetch getElementsByTagName: @"ServerId"] lastObject] textValue];
 
               currentCollection = [self collectionFromId: realCollectionId  type: folderType];
-              folderMetadata = [self _folderMetadataForKey: [self _getNameInCache: realCollectionId withType: folderType]];
+              folderMetadata = [self _folderMetadataForKey: [self _getNameInCache: currentCollection withType: folderType]];
 
               uidCache = [folderMetadata objectForKey: @"UidCache"];
               if (uidCache)
                 {
-                  easId = [[uidCache allKeysForObject: serverId] objectAtIndex: 0];
+                  easId = [[uidCache allKeysForObject: serverId] lastObject];
 
                   if (easId)
                     {
@@ -1733,13 +1733,15 @@ void handle_eas_terminate(int signum)
                                                inContext: context
                                                  acquire: NO];
 
-              if (folderType == ActiveSyncContactFolder)
+              if (!sogoObject || [sogoObject isKindOfClass: [NSException class]])
+                componentObject = nil;
+              else if (folderType == ActiveSyncContactFolder)
                 componentObject = [sogoObject vCard];
               else
                 componentObject = [sogoObject component: NO  secure: YES];
 
               [s appendString: @"<Fetch>"];
-              [s appendString: @"<Status>1</Status>"];
+              [s appendFormat: @"<Status>%d</Status>", componentObject ? 1 : 14];
 
               if ([[[(id)[aFetch getElementsByTagName: @"LongId"] lastObject] textValue] length])
                 {
@@ -1754,15 +1756,16 @@ void handle_eas_terminate(int signum)
                 }
               else
                 {
-                  [s appendFormat: @"<CollectionId xmlns=\"AirSyncBase:\">%@</CollectionId>", collectionId];
-                  [s appendFormat: @"<ServerId xmlns=\"AirSyncBase:\">%@</ServerId>", serverId];
+                  [s appendFormat: @"<CollectionId xmlns=\"AirSync:\">%@</CollectionId>", [collectionId safeStringByEscapingXMLString: YES]];
+                  [s appendFormat: @"<ServerId xmlns=\"AirSync:\">%@</ServerId>", [serverId safeStringByEscapingXMLString: YES]];
                 }
 
-              [s appendString: @"<Properties>"];
-
-              [s appendString: [componentObject activeSyncRepresentationInContext: context]];
-
-              [s appendString: @"</Properties>"];
+              if (componentObject)
+                {
+                  [s appendString: @"<Properties>"];
+                  [s appendString: [componentObject activeSyncRepresentationInContext: context]];
+                  [s appendString: @"</Properties>"];
+                }
               [s appendString: @"</Fetch>"];
             }
         }
@@ -1788,7 +1791,7 @@ void handle_eas_terminate(int signum)
           [bytes appendBytes: &Len  length: 4];
 
           // 2.2.2.9.1.1.1 - PartMetaData -- http://msdn.microsoft.com/en-us/library/jj663267%28v=exchg.80%29.aspx
-          for (i = 0; i < [fetchRequests count]; i++)
+          for (i = 0; i < [partLength count]; i++)
             {
               Offset = Offset + Len;
               Len = [[partLength objectAtIndex:i] intValue];
