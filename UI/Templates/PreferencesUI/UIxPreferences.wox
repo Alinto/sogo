@@ -713,6 +713,16 @@
 
             <div>
               <md-checkbox
+                  ng-model="app.preferences.defaults.SOGoMailShowQuickActions"
+                  ng-true-value="1"
+                  ng-false-value="0"
+                  label:aria-label="Show quick actions when hovering a message">
+                <var:string label:value="Show quick actions when hovering a message"/>
+              </md-checkbox>
+            </div>
+
+            <div>
+              <md-checkbox
                   ng-model="app.preferences.defaults.SOGoMailHideInlineAttachments"
                   ng-true-value="1"
                   ng-false-value="0"
