@@ -128,6 +128,7 @@
     SOGoMailComposeFontSize = "0";
     SOGoMailHideInlineAttachments = NO;
     SOGoMailDisplayFullEmail = NO;
+    SOGoMailShowQuickActions = NO;
     SOGoMailDisplayRemoteInlineImages = "never";
     SOGoMailCertificateEnabled = YES;
     SOGoMailDisplayAttachmentAbove = NO;
