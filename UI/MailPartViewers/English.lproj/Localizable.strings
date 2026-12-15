@@ -30,6 +30,7 @@ Tentative = "Tentative";
 "Update status in calendar" = "Update status in calendar";
 "delegated from" = "delegated from";
 reply_info_no_attendee = "You received a reply to a scheduling event but the sender of the reply is not a participant.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "This is a reply to an event invitation done by you.";
 "to" = "to";
 "Untitled" = "Untitled";

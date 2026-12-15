@@ -41,6 +41,15 @@
 
       <!-- IMIP REQUEST -->
       <md-card-content>
+        <!-- update or cancellation not sent by the organizer of the stored event -->
+        <var:if condition="isSenderNotTheOrganizer">
+          <p class="md-warn" ng-non-bindable="">
+            <var:string label:value="sender_not_organizer_warning" />
+            <var:if condition="storedOrganizerEmail.length">
+              (<var:string label:value="Organizer" />: <var:string value="storedOrganizerEmail" />)
+            </var:if>
+          </p>
+        </var:if>
         <var:if condition="inCalendar.method.uppercaseString" const:value="REQUEST">
 	  <!-- sent to attendees to propose or update a meeting -->
 	  <var:if condition="isLoggedInUserAnAttendee">

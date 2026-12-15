@@ -30,6 +30,7 @@ Tentative = "Tentative";
 "Update status in calendar" = "Mettre l'agenda à jour";
 "delegated from" = "délégué par";
 reply_info_no_attendee = "Vous avez reçu une réponse à un événement mais l'expéditeur n'est pas un invité.";
+sender_not_organizer_warning = "Attention : ce message n'a pas été envoyé par l'organisateur de cet événement. Vérifiez-le avant de l'accepter ou de supprimer l'événement.";
 reply_info = "Ceci est une réponse à un événement que vous avez organisé.";
 "to" = "à";
 "Untitled" = "Sans titre";
