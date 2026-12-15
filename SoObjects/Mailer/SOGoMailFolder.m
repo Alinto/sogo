@@ -126,6 +126,24 @@ static NSInteger _compareFetchResultsByUID (id entry1, id entry2, NSDictionary *
 
 @end
 
+/* A folder name holding CR, LF or NUL cannot be a real IMAP mailbox
+   (RFC 3501) and must never reach an IMAP command. */
+static BOOL _folderNameHasLineBreak (NSString *name)
+{
+  NSUInteger count, max;
+  unichar c;
+
+  max = [name length];
+  for (count = 0; count < max; count++)
+    {
+      c = [name characterAtIndex: count];
+      if (c == '\r' || c == '\n' || c == 0)
+        return YES;
+    }
+
+  return NO;
+}
+
 @implementation SOGoMailFolder
 
 - (BOOL)   _path: (NSString *) path
@@ -1154,6 +1172,8 @@ static NSInteger _compareFetchResultsByUID (id entry1, id entry2, NSDictionary *
     {
       mailAccount = [self mailAccountFolder];
       folderName = [[_key substringFromIndex: 6] fromCSSIdentifier];
+      if (_folderNameHasLineBreak (folderName))
+        return [NSException exceptionWithHTTPStatus: 404 /* Not Found */];
       fullFolderName = [NSString stringWithFormat: @"%@/%@",
                                   [self traversalFromMailAccount], folderName];
       if ([fullFolderName isEqualToString: [mailAccount draftsFolderNameInContext: _ctx]])
