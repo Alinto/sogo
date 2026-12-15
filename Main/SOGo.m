@@ -152,6 +152,11 @@ static BOOL debugLeaks;
       rm = [[WEResourceManager alloc] init];
       [self setResourceManager:rm];
       [rm release];
+
+      /* SOGo never uses SOPE's direct action handler ("/x/<Class>/<action>"):
+         it would instantiate any action or component class by name, without
+         the authentication and permissions of the SOGo object traversal. */
+      [self removeRequestHandlerForKey: [WOApplication directActionRequestHandlerKey]];
     }
 
   return self;

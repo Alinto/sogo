@@ -89,7 +89,7 @@
       [response setHeader: [sd SAML2LogoutURL]  forKey: @"location"];
     }
 
-  if ([userName isEqualToString: @"anonymous"])
+  if (![userName length] || [userName isEqualToString: @"anonymous"])
     return response;
   
   cookie = nil;
