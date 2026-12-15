@@ -47,6 +47,7 @@
 #import <SOGo/SOGoUserManager.h>
 #import <SOGo/NSString+Utilities.h>
 #import <Appointments/iCalEntityObject+SOGo.h>
+#import <Appointments/iCalPerson+SOGo.h>
 #import <Appointments/SOGoAppointmentFolder.h>
 #import <Appointments/SOGoAppointmentFolders.h>
 #import <Appointments/SOGoAppointmentObject.h>
@@ -547,6 +548,71 @@
     return [self _attendeeFromMailSenderInEvent: e];
 
   return nil;
+}
+
+/*
+  An update (REQUEST) or a cancellation (CANCEL) of an event already in the
+  user's calendar should come from the organizer of the stored event: its
+  ORGANIZER must be the stored organizer, and the mail sender must be that
+  organizer (same address, same local user, or the stored SENT-BY). Otherwise
+  the viewer warns the user before they accept it or delete the event.
+*/
+- (BOOL) _person: (iCalPerson *) person isSamePersonAs: (iCalPerson *) other
+{
+  NSString *uid, *otherUid;
+
+  if (![[person rfc822Email] length] || ![[other rfc822Email] length])
+    return NO;
+
+  uid = [person uidInContext: context];
+  otherUid = [other uidInContext: context];
+  if (uid && otherUid)
+    return [uid caseInsensitiveCompare: otherUid] == NSOrderedSame;
+
+  return [[person rfc822Email] caseInsensitiveCompare: [other rfc822Email]] == NSOrderedSame;
+}
+
+- (BOOL) _isSender: (NSString *) sender actingFor: (iCalPerson *) organizer
+{
+  SOGoUserManager *sm;
+  NSString *email, *senderUid, *organizerUid;
+
+  email = [organizer rfc822Email];
+  if (![sender length] || ![email length])
+    return NO;
+
+  if ([sender caseInsensitiveCompare: email] == NSOrderedSame
+      || ([[organizer sentBy] length]
+          && [sender caseInsensitiveCompare: [organizer sentBy]] == NSOrderedSame))
+    return YES;
+
+  sm = [SOGoUserManager sharedUserManager];
+  senderUid = [sm getUIDForEmail: sender];
+  organizerUid = [sm getUIDForEmail: email];
+
+  return (senderUid && organizerUid
+          && [senderUid caseInsensitiveCompare: organizerUid] == NSOrderedSame);
+}
+
+- (BOOL) isSenderNotTheOrganizer
+{
+  NSString *method;
+  iCalPerson *storedOrganizer;
+
+  method = [[[self inCalendar] method] uppercaseString];
+  if (!([method isEqualToString: @"REQUEST"] || [method isEqualToString: @"CANCEL"])
+      || ![self isEventStoredInCalendar] || ![self storedEvent])
+    return NO;
+
+  storedOrganizer = [[self storedEvent] organizer];
+
+  return !([self _person: [[self inEvent] organizer] isSamePersonAs: storedOrganizer]
+           && [self _isSender: [self replySenderBaseEMail] actingFor: storedOrganizer]);
+}
+
+- (NSString *) storedOrganizerEmail
+{
+  return [[[self storedEvent] organizer] rfc822Email];
 }
 
 - (BOOL) isReplySenderAnAttendee
