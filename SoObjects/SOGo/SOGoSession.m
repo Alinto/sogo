@@ -33,10 +33,21 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#import "NSString+Crypto.h"
 #import "SOGoSystemDefaults.h"
 #import "SOGoUserManager.h"
 
 @implementation SOGoSession
+
+//
+// The memcached key of a session. The session id is hashed, so that the key
+// can never be the key of another cache entry ("<login>+attributes", ...):
+// a SHA-1 in hexadecimal never contains '+'.
+//
++ (NSString *) _cacheKeyForSessionKey: (NSString *) theSessionKey
+{
+  return [NSString stringWithFormat: @"session:%@", [theSessionKey asSHA1String]];
+}
 
 + (NSString *) valueForSessionKey: (NSString *) theSessionKey
 {
@@ -50,7 +61,7 @@
   if(!decodedData)
     return nil;
 
-  key = [NSString stringWithFormat: @"session:%@", theSessionKey];
+  key = [self _cacheKeyForSessionKey: theSessionKey];
   value = [cache valueForKey: key];
 
   // We go check in the database
@@ -93,7 +104,7 @@
 
   cache = [SOGoCache sharedCache];
 
-  key = [NSString stringWithFormat: @"session:%@", theSessionKey];
+  key = [self _cacheKeyForSessionKey: theSessionKey];
   
   [cache setValue: theValue   forKey: key];
 
@@ -117,7 +128,7 @@
   folder = [[GCSFolderManager defaultFolderManager] sessionsFolder];
 
   [folder deleteRecordForEntryWithID: theSessionKey];
-  [[SOGoCache sharedCache] removeValueForKey: [NSString stringWithFormat: @"session:%@", theSessionKey]];
+  [[SOGoCache sharedCache] removeValueForKey: [self _cacheKeyForSessionKey: theSessionKey]];
 }
 
 //
@@ -225,6 +236,11 @@
   value = (char *)[dataValue bytes];
   vlen = [dataValue length];
 
+  // An empty key or value cannot be decoded (and an empty key would divide
+  // by zero below)
+  if (!klen || !vlen)
+    return nil;
+
   //If the key is shorer than the value, duplicate it with itself.
   if(klen < vlen)
   {
@@ -239,8 +255,8 @@
   }
   key = (char *)[dataKey bytes];
 
-  // Target buffer
-  buf = (char *) calloc(klen, sizeof(char));
+  // Target buffer, with room for the terminating NUL
+  buf = (char *) calloc(klen + 1, sizeof(char));
 
   for (i = 0; i < klen && i < vlen; i++)
     {
