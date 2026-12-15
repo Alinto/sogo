@@ -2217,14 +2217,35 @@ are:
 |D |SOGoSMTPServer
 |The DNS name or IP address of the SMTP server used when
 _SOGoMailingMechanism_ is set to `smtp`.
-Supported formats are: `smtp://domain:port`, `smtps://domain`,
-`domain:port`, `smtp://domain:port/?tls=YES`. Using the option
-`tls=YES` will enforce using STARTTLS SMTP connections. Thus,
-`smtp://localhost:587/?tls=YES` would use the default MUA port
-on localhost with STARTTLS enforced.
-To disable TLS verification for localhost domains, add
-`tlsVerifyMode=allowInsecureLocalhost` to such connections:
-`smtp://localhost:587/?tls=YES&tlsVerifyMode=allowInsecureLocalhost`.
+Supported formats are: `smtps://domain:port`, `smtp://domain:port/?tls=YES`,
+`smtp://domain:port` and `domain:port`.
+
+Using `smtps://` (implicit TLS, usually on port 465) is recommended
+(RFC 8314). Using the option `tls=YES` will enforce using STARTTLS SMTP
+connections. Thus, `smtp://localhost:587/?tls=YES` would use the default
+MUA port on localhost with STARTTLS enforced.
+
+The server certificate is verified. The option `tlsVerifyMode` changes
+this:
+
+[options="compact"]
+* `tlsVerifyMode=allowInsecureLocalhost` disables the verification
+only when the server is on a loopback address (localhost)
+* `tlsVerifyMode=none` disables the verification for any server, for
+example between containers on private addresses. Only use it on a
+trusted network. The value must be written in lowercase.
+
+Examples:
+
+[options="compact"]
+* `smtps://mail.acme.com:465`
+* `smtp://mail.acme.com:587/?tls=YES`
+* `smtp://localhost:587/?tls=YES&tlsVerifyMode=allowInsecureLocalhost`
+* `smtps://smtp-container:465/?tlsVerifyMode=none`
+
+Options are separated with `&`, written as is in `sogo.conf`. In a
+configuration file in XML format (XML property list), it must be
+written `+&amp;+`.
 
 |D |SOGoSMTPAuthenticationType
 |Activate SMTP authentication and specifies which type is in use.
@@ -2317,6 +2338,14 @@ URL with a fully qualified domain name, such as:
 * `imaps://mail.acme.com:993`
 * `imap://mail.acme.com:143/?tls=YES`
 * `imap://127.0.0.1:143/?tls=YES&tlsVerifyMode=allowInsecureLocalhost`
+* `imaps://imap-container:993/?tlsVerifyMode=none`
+
+Using `imaps://` (implicit TLS, usually on port 993) is recommended
+(RFC 8314); `tls=YES` enforces STARTTLS. The `tlsVerifyMode` option
+works as described for _SOGoSMTPServer_: `allowInsecureLocalhost`
+disables the certificate verification for loopback addresses only,
+`none` (lowercase) disables it for any server. In a configuration file
+in XML format, write `+&amp;+` instead of `&`.
 
 |D |SOGoSieveServer
 |Parameter used to set the DNS name or IP address of the Sieve
@@ -2331,9 +2360,11 @@ qualified domain name, such as:
 
 [options="compact"]
 * `sieve://mail.acme.com:4190/?tls=YES`
-* `sieve://127.0.0.14190/?tls=YES&tlsVerifyMode=allowInsecureLocalhost`
+* `sieve://127.0.0.1:4190/?tls=YES&tlsVerifyMode=allowInsecureLocalhost`
+* `sieve://sieve-container:4190/?tls=YES&tlsVerifyMode=none`
 
-Note that TLS is supported but SSL is not.
+Note that TLS (STARTTLS) is supported but SSL (implicit TLS) is not.
+The `tlsVerifyMode` option works as described for _SOGoSMTPServer_.
 
 |D |SOGoSieveFolderEncoding
 |Parameter used to specify which encoding is used for IMAP folder names
@@ -4436,6 +4467,8 @@ h|5.0.0
 |Peer is now verified for TLS connections (SMTP/IMAP/Sieve). If you enabled
 TLS on the local machine (localhost and similar), you need to disable peer
 verification by adding `tlsVerifyMode=allowInsecureLocalhost` to the service URL.
+For a server on another address with a certificate that cannot be verified
+(for example another container on a private network), add `tlsVerifyMode=none`.
 
 h|4.1.0
 |The default port for the SOGoSieveServer default is now 4190 (previously
