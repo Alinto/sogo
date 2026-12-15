@@ -725,9 +725,14 @@ static const NSString *kObfuscatedSecondaryEmailKey = @"obfuscatedSecondaryEmail
     }
 
   dictPassword = (currentUser ? [currentUser objectForKey: @"password"] : nil);
-  if (useCache && currentUser && dictPassword)
+  // The cached hash may only accept a password. On a mismatch we ask the
+  // authentication source, so that wrong passwords go through its lockout
+  // and through the failed-login counter below, and so that a password
+  // changed outside SOGo is accepted at once.
+  if (useCache && currentUser && dictPassword &&
+      [dictPassword isEqualToString: [_pwd asSHA1String]])
     {
-      checkOK = ([dictPassword isEqualToString: [_pwd asSHA1String]]);
+      checkOK = YES;
       //NSLog(@"Password cache hit for user %@", _login);
     }
   else if ([self _sourceCheckLogin: _login
