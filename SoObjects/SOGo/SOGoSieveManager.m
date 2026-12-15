@@ -983,7 +983,7 @@ static NSString *sieveScriptName = @"sogo";
   else
     {
       message = [NSString stringWithFormat: @"Sieve generation failure: %@", [self lastScriptError]];
-      [self errorWithFormat: message];
+      [self errorWithFormat: @"%@", message];
       [client closeConnection];
       error = [NSException exceptionWithHTTPStatus: 500 /* Server Error */
                                             reason: message];
@@ -1351,7 +1351,7 @@ static NSString *sieveScriptName = @"sogo";
       if (![[result valueForKey:@"result"] boolValue])
         {
           message = [NSString stringWithFormat: @"Could not upload Sieve script: %@", [[result objectForKey: @"RawResponse"] objectForKey: @"reason"]];
-          [self errorWithFormat: message];
+          [self errorWithFormat: @"%@", message];
           [client closeConnection];
           error = [NSException exceptionWithHTTPStatus: 500 /* Server Error */
                                             reason: message];
@@ -1364,7 +1364,7 @@ static NSString *sieveScriptName = @"sogo";
           if (![[result valueForKey:@"result"] boolValue])
             {
               message = [NSString stringWithFormat: @"Could not enable Sieve script: %@", [[result objectForKey: @"RawResponse"] objectForKey: @"reason"]];
-              [self errorWithFormat: message];
+              [self errorWithFormat: @"%@", message];
               [client closeConnection];
               error = [NSException exceptionWithHTTPStatus: 500 /* Server Error */
                                                     reason: message];

@@ -235,7 +235,7 @@ void handle_api_terminate(int signum)
   if(!action)
   {
     error = [NSString stringWithFormat: @"No actions found for request to API: %@", [theRequest uri]];
-    [self errorWithFormat: error];
+    [self errorWithFormat: @"%@", error];
     [self _sendAPIErrorResponse: theResponse withMessage: error withStatus: 400];
     RELEASE(context);
     RELEASE(pool);
@@ -248,7 +248,7 @@ void handle_api_terminate(int signum)
   if(!clazz)
   {
     error = [NSString stringWithFormat: @"No backend API found for action: %@", action];
-    [self errorWithFormat: error];
+    [self errorWithFormat: @"%@", error];
     [self _sendAPIErrorResponse: theResponse withMessage: error withStatus: 400];
     RELEASE(context);
     RELEASE(pool);
@@ -263,7 +263,7 @@ void handle_api_terminate(int signum)
   NS_HANDLER
   {
     error = [NSString stringWithFormat: @"Can't alloc and init class: %@", classAction];
-    [self errorWithFormat: error];
+    [self errorWithFormat: @"%@", error];
     [self _sendAPIErrorResponse: theResponse withMessage: error withStatus: 500];
     RELEASE(context);
     RELEASE(pool);
@@ -276,7 +276,7 @@ void handle_api_terminate(int signum)
   if(![[classAction methodAllowed] containsObject: method])
   {
     error = [NSString stringWithFormat: @"Method %@ not allowed for action %@", method, action];
-    [self errorWithFormat: error];
+    [self errorWithFormat: @"%@", error];
     [self _sendAPIErrorResponse: theResponse withMessage: error withStatus: 400];
     RELEASE(context);
     RELEASE(pool);
@@ -304,7 +304,7 @@ void handle_api_terminate(int signum)
       else
       {
         error = [NSString stringWithFormat: @"Missing param %@ for action %@", param, action];
-        [self errorWithFormat: error];
+        [self errorWithFormat: @"%@", error];
         [self _sendAPIErrorResponse: theResponse withMessage: error withStatus: 400];
         RELEASE(context);
         RELEASE(pool);
@@ -336,7 +336,7 @@ void handle_api_terminate(int signum)
       else
       {
         error = [NSString stringWithFormat: @"Authorization method incorrect: %@ for action %@", auth, action];
-        [self errorWithFormat: error];
+        [self errorWithFormat: @"%@", error];
         [self _sendAPIErrorResponse: theResponse withMessage: error withStatus: 401];
         RELEASE(context);
         RELEASE(pool);
@@ -352,7 +352,7 @@ void handle_api_terminate(int signum)
       else
       {
         error = [NSString stringWithFormat: @"User wrong login or not found for action %@", action];
-        [self errorWithFormat: error];
+        [self errorWithFormat: @"%@", error];
         [self _sendAPIErrorResponse: theResponse withMessage: error withStatus: 401];
         RELEASE(context);
         RELEASE(pool);
@@ -362,7 +362,7 @@ void handle_api_terminate(int signum)
     else
     {
       error = [NSString stringWithFormat: @"No authorization header found for action %@", action];
-      [self errorWithFormat: error];
+      [self errorWithFormat: @"%@", error];
       [self _sendAPIErrorResponse: theResponse withMessage: error withStatus: 401];
       RELEASE(context);
       RELEASE(pool);
@@ -378,7 +378,7 @@ void handle_api_terminate(int signum)
   NS_HANDLER
   {
     error = [NSString stringWithFormat: @"Internal error during: %@", action];
-    [self errorWithFormat: error];
+    [self errorWithFormat: @"%@", error];
     [self _sendAPIErrorResponse: theResponse withMessage: error withStatus: 500];
     RELEASE(context);
     RELEASE(pool);

@@ -287,7 +287,7 @@
         }
     }
 
-  [self logWithFormat: errorString];
+  [self logWithFormat: @"%@", errorString];
 }
 
 - (SEL) _selectorForSubElementsOfTag: (NSString *) tag
