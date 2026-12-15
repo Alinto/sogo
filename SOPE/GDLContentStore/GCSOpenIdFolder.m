@@ -22,6 +22,7 @@
 #import <NGExtensions/NSObject+Logs.h>
 #import <NGExtensions/NSNull+misc.h>
 
+#import <GDLAccess/EOAdaptor.h>
 #import <GDLAccess/EOAdaptorContext.h>
 #import <GDLAccess/EOAttribute.h>
 #import <GDLAccess/EOEntity.h>
@@ -101,6 +102,16 @@ static NSString *openIdFolderURLString = nil;
 - (NSString *) _storeTableName
 {
   return [[self _location] gcsTableName];
+}
+
+// Values go through the adaptor, never into the qualifier text as they are
+- (NSString *) _quoted: (NSString *) value
+                column: (NSString *) column
+               channel: (EOAdaptorChannel *) channel
+                entity: (EOEntity *) entity
+{
+  return [[[channel adaptorContext] adaptor] formatValue: value
+                                            forAttribute: [entity attributeNamed: column]];
 }
 
 - (EOEntity *) _storeTableEntityForChannel: (EOAdaptorChannel *) tc
@@ -221,10 +232,12 @@ static NSString *openIdFolderURLString = nil;
     entity    = [self _storeTableEntityForChannel: tc];
     if(!use_old_session)
       qualifier = [[EOSQLQualifier alloc] initWithEntity: entity
-                                         qualifierFormat: @"c_user_session='%@'", _user_session];
+                                         qualifierFormat: @"c_user_session=%@",
+                                           [self _quoted: _user_session  column: @"c_user_session"  channel: tc  entity: entity]];
     else
       qualifier = [[EOSQLQualifier alloc] initWithEntity: entity
-                                         qualifierFormat: @"c_old_session='%@'", _user_session];
+                                         qualifierFormat: @"c_old_session=%@",
+                                           [self _quoted: _user_session  column: @"c_old_session"  channel: tc  entity: entity]];
     [qualifier autorelease];
 
     [context beginTransaction];
@@ -343,7 +356,8 @@ static NSString *openIdFolderURLString = nil;
     context = [tc adaptorContext];
     entity = [self _storeTableEntityForChannel: tc];
     qualifier = [[EOSQLQualifier alloc] initWithEntity: entity
-                                        qualifierFormat: @"c_user_session='%@'",_user_session];
+                                        qualifierFormat: @"c_user_session=%@",
+                                          [self _quoted: _user_session  column: @"c_user_session"  channel: tc  entity: entity]];
     [qualifier autorelease];
     [context beginTransaction];
     error = [tc deleteRowsDescribedByQualifierX: qualifier];
