@@ -542,3 +542,11 @@ mark {
 .clean-mailbox-warn {
   color: #f44336;
 }
+/* Invitation update or cancellation not sent by the organizer */
+
+.sg-imip-warning {
+  background-color: $colorOrange100;
+  border-left: 4px solid $colorOrange500;
+  border-radius: 2px;
+  padding: 8px 12px;
+}
