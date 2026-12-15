@@ -1007,6 +1007,47 @@ static NSString *_replaceOrNil (NSString *value, NSString *pattern, NSString *te
                                     withTemplate: template];
 }
 
+/*
+  -stringByReplacingMatchesInString:... of gnustep-base 1.31 returns nil when
+  the result is the empty string (gnustep/libs-base #800, fixed in 1.32). A
+  nil result is then only accepted when the matches cover the whole string,
+  i.e. when the empty string is the right result; any other nil is a real
+  failure (such as the work limit of the regular expression) and raises.
+*/
+static NSString *_replaceMatches (NSRegularExpression *regex, NSString *string, NSString *template)
+{
+  NSEnumerator *matches;
+  NSTextCheckingResult *match;
+  NSString *replaced;
+  NSUInteger covered;
+
+  if (![string length])
+    return @"";
+
+  replaced = [regex stringByReplacingMatchesInString: string options: 0
+                                               range: NSMakeRange(0, [string length])
+                                        withTemplate: template];
+  if (replaced)
+    return replaced;
+
+  if (![template length])
+    {
+      covered = 0;
+      matches = [[regex matchesInString: string options: 0
+                                  range: NSMakeRange(0, [string length])] objectEnumerator];
+      while ((match = [matches nextObject]))
+        covered += [match range].length;
+      if (covered == [string length])
+        return @"";
+    }
+
+  [NSException raise: NSInvalidArgumentException
+              format: @"regular expression replacement failed on a string of length %lu",
+               (unsigned long) [string length]];
+
+  return nil;
+}
+
 static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngular)
 {
   static NSString *ws = @"[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*";
@@ -1063,6 +1104,11 @@ static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngula
   NSUInteger numberOfMatches;
   NSRegularExpression *regex, *importRegex;
 
+  // Nothing to filter (with gnustep-base 1.31, every replacement on an empty
+  // string would "fail", see _replaceMatches)
+  if (![self length])
+    return @"";
+
   text = nil;
   error = nil;
   result = [NSString stringWithString: self];
@@ -1109,7 +1155,7 @@ static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngula
       // loop until stable: a single pass lets nested tokens reconstruct
       // the scheme, e.g. "javajavascript:script:" -> "javascript:"
       while ([regex numberOfMatchesInString:result options:0 range:NSMakeRange(0, [result length])] > 0) {
-        newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@""];
+        newResult = _replaceMatches (regex, result, @"");
         result = [NSString stringWithString: newResult];
       }
 
@@ -1117,7 +1163,7 @@ static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngula
       regex = [NSRegularExpression regularExpressionWithPattern:@"v[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*b[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*s[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*c[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*r[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*i[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*p[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*t[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*:"
                                   options: NSRegularExpressionCaseInsensitive error:&error];
       while ([regex numberOfMatchesInString:result options:0 range:NSMakeRange(0, [result length])] > 0) {
-        newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@""];
+        newResult = _replaceMatches (regex, result, @"");
         result = [NSString stringWithString: newResult];
       }
 
@@ -1125,38 +1171,38 @@ static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngula
       regex = [NSRegularExpression regularExpressionWithPattern:@"l[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*i[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*v[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*e[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*s[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*c[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*r[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*i[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*p[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*t[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*:"
                                   options: NSRegularExpressionCaseInsensitive error:&error];
       while ([regex numberOfMatchesInString:result options:0 range:NSMakeRange(0, [result length])] > 0) {
-        newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@""];
+        newResult = _replaceMatches (regex, result, @"");
         result = [NSString stringWithString: newResult];
       }
 
       // Remove <script
       regex = [NSRegularExpression regularExpressionWithPattern:@"<[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*s[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*c[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*r[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*i[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*p[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*t" 
                                   options: NSRegularExpressionCaseInsensitive error:&error];
-      newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@"<scr***"];
+      newResult = _replaceMatches (regex, result, @"<scr***");
       result = [NSString stringWithString: newResult];
 
       // Remove </script
       regex = [NSRegularExpression regularExpressionWithPattern:@"<[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*/[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*s[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*c[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*r[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*i[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*p[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*t" 
                                   options: NSRegularExpressionCaseInsensitive error:&error];
-      newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@"</scr***"];
+      newResult = _replaceMatches (regex, result, @"</scr***");
       result = [NSString stringWithString: newResult];
 
       // Remove <iframe
       regex = [NSRegularExpression regularExpressionWithPattern:@"<[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*i[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*f[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*r[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*a[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*m[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*e" 
                                   options: NSRegularExpressionCaseInsensitive error:&error];
-      newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@"<ifr***"];
+      newResult = _replaceMatches (regex, result, @"<ifr***");
       result = [NSString stringWithString: newResult];
 
       // Remove <form
       regex = [NSRegularExpression regularExpressionWithPattern:@"<[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*f[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*o[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*r[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*m" 
                                   options: NSRegularExpressionCaseInsensitive error:&error];
-      newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@"<for*"];
+      newResult = _replaceMatches (regex, result, @"<for*");
       result = [NSString stringWithString: newResult];
 
       // Remove </form
       regex = [NSRegularExpression regularExpressionWithPattern:@"<[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*/[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*f[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*o[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*r[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*m" 
                                   options: NSRegularExpressionCaseInsensitive error:&error];
-      newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@"</for*"];
+      newResult = _replaceMatches (regex, result, @"</for*");
       result = [NSString stringWithString: newResult];
 
       // Remove ANY inline event handler (on...=) in one rule instead of an
@@ -1166,13 +1212,13 @@ static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngula
       // a lone "autofocus" has no handler left to trigger.
       regex = [NSRegularExpression regularExpressionWithPattern:@"\\bon(click|error|focus|load|mouseover|animationstart)[\\s\\u200B&#x09;&#x0A;&#x0D;\\r\\n\\t]*="
                                   options: NSRegularExpressionCaseInsensitive error:&error];
-      newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@"data-blocked="];
+      newResult = _replaceMatches (regex, result, @"data-blocked=");
       result = [NSString stringWithString: newResult];
       
       // Remove @import css (in style tags)
       importRegex = [NSRegularExpression regularExpressionWithPattern:@"(<[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*s[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*t[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*y[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*l[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*e.*)([\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*@[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*i[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*m[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*p[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*o[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*r[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*t)(.*<[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*\\/[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*s[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*t[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*y[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*l[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*e[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*>)" 
                                   options: NSRegularExpressionCaseInsensitive error:&error];
-      newResult = [importRegex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@"$1@im****$3"];
+      newResult = _replaceMatches (importRegex, result, @"$1@im****$3");
       result = [NSString stringWithString: newResult];
 
 
@@ -1183,17 +1229,17 @@ static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngula
         // any of them back to a brace before AngularJS parses the node.
         regex = [NSRegularExpression regularExpressionWithPattern:@"(\\{\\{)|(&#x0*7b;&#x0*7b;)|(&#0*123;&#0*123;)"
                                     options: NSRegularExpressionCaseInsensitive error:&error];
-        newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@"{\\\\{"];
+        newResult = _replaceMatches (regex, result, @"{\\\\{");
         result = [NSString stringWithString: newResult];
         regex = [NSRegularExpression regularExpressionWithPattern:@"(\\}\\})|(&#x0*7d;&#x0*7d;)|(&#0*125;&#0*125;)"
                                     options: NSRegularExpressionCaseInsensitive error:&error];
-        newResult = [regex stringByReplacingMatchesInString:result options:0 range:NSMakeRange(0, [result length]) withTemplate:@"}/}"];
+        newResult = _replaceMatches (regex, result, @"}/}");
         result = [NSString stringWithString: newResult];
       }
 
       newResult = result;
       while([importRegex numberOfMatchesInString:newResult options:0 range:NSMakeRange(0, [newResult length])] > 0) {
-        newResult = [importRegex stringByReplacingMatchesInString:newResult options:0 range:NSMakeRange(0, [newResult length]) withTemplate:@"$1@im****$3"];
+        newResult = _replaceMatches (importRegex, newResult, @"$1@im****$3");
       }
       result = [NSString stringWithString: newResult];
     }
