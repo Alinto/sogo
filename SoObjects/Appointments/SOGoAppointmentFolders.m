@@ -177,7 +177,8 @@ static SoSecurityManager *sm = nil;
   if ([folderDisplayName length] > 0 && [urlString length] > 0)
     {
       url = [NSURL URLWithString: urlString];
-      if ([[url scheme] hasPrefix: @"http"])
+      if ([[[url scheme] lowercaseString] isEqualToString: @"http"]
+          || [[[url scheme] lowercaseString] isEqualToString: @"https"])
         {
           error = [self newFolderWithName: folderDisplayName
                           nameInContainer: &name];

@@ -122,7 +122,11 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
   [result setObject: location forKey: @"url"];
 
   url = [NSURL URLWithString: location];
-  if (url)
+  // The stored URL can be changed after the calendar is created (it is kept
+  // in the user settings): only fetch HTTP and HTTPS URLs.
+  if (url
+      && ([[[url scheme] lowercaseString] isEqualToString: @"http"]
+          || [[[url scheme] lowercaseString] isEqualToString: @"https"]))
     {
       curl_global_init(CURL_GLOBAL_SSL);
       curl = curl_easy_init();
@@ -133,6 +137,14 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
           curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
           curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
           curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+          // No other protocol, for the URL or for a redirect
+#if LIBCURL_VERSION_NUM >= 0x075500
+          curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
+          curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
+#else
+          curl_easy_setopt(curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+          curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+#endif
 
           authInfos = [self _loadAuthData];
           if (authInfos)
