@@ -22,6 +22,7 @@
 #import <NGExtensions/NSObject+Logs.h>
 #import <NGExtensions/NSNull+misc.h>
 
+#import <GDLAccess/EOAdaptor.h>
 #import <GDLAccess/EOAdaptorContext.h>
 #import <GDLAccess/EOAttribute.h>
 #import <GDLAccess/EOEntity.h>
@@ -101,6 +102,16 @@ static NSString *sessionsFolderURLString = nil;
 - (NSString *) _storeTableName
 {
   return [[self _location] gcsTableName];
+}
+
+// Values go through the adaptor, never into the qualifier text as they are
+- (NSString *) _quoted: (NSString *) value
+                column: (NSString *) column
+               channel: (EOAdaptorChannel *) channel
+                entity: (EOEntity *) entity
+{
+  return [[[channel adaptorContext] adaptor] formatValue: value
+                                            forAttribute: [entity attributeNamed: column]];
 }
 
 - (EOEntity *) _storeTableEntityForChannel: (EOAdaptorChannel *) tc
@@ -215,8 +226,8 @@ static NSString *sessionsFolderURLString = nil;
       entity = [self _storeTableEntityForChannel: tc];
       qualifier = [[EOSQLQualifier alloc] initWithEntity: entity
                                          qualifierFormat:
-                                            @"c_id='%@'",
-                                          theID];
+                                            @"c_id=%@",
+                                          [self _quoted: theID  column: @"c_id"  channel: tc  entity: entity]];
 
       [qualifier autorelease];
 
@@ -289,8 +300,8 @@ static NSString *sessionsFolderURLString = nil;
         {
           qualifier = [[EOSQLQualifier alloc] initWithEntity: entity
                                              qualifierFormat:
-                                                @"c_id='%@'",
-                                              theID];
+                                                @"c_id=%@",
+                                              [self _quoted: theID  column: @"c_id"  channel: tc  entity: entity]];
           [qualifier autorelease];
           error = [tc updateRowX: newRecord describedByQualifier: qualifier];
         }
@@ -323,8 +334,8 @@ static NSString *sessionsFolderURLString = nil;
       entity = [self _storeTableEntityForChannel: tc];
       qualifier = [[EOSQLQualifier alloc] initWithEntity: entity
                                          qualifierFormat:
-                                            @"c_id='%@'",
-                                          theID];
+                                            @"c_id=%@",
+                                          [self _quoted: theID  column: @"c_id"  channel: tc  entity: entity]];
       [qualifier autorelease];
       [context beginTransaction];
       error = [tc deleteRowsDescribedByQualifierX: qualifier];
