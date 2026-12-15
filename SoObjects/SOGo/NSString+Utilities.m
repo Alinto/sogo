@@ -989,6 +989,67 @@ static inline BOOL _isControlCharacter (unichar c)
     return stringWithoutHTML;
 }
 
+/*
+  Used when a step of -stringWithoutHTMLInjection:stripAngular: fails (a
+  regular expression can stop on the work limit of gnustep-base): the steps
+  after it did not run. Apply the ones that cannot be skipped, without the
+  patterns that can take that long.
+*/
+static NSString *_replaceOrNil (NSString *value, NSString *pattern, NSString *template)
+{
+  NSRegularExpression *regex;
+
+  regex = [NSRegularExpression regularExpressionWithPattern: pattern
+                                                    options: NSRegularExpressionCaseInsensitive
+                                                      error: NULL];
+  return [regex stringByReplacingMatchesInString: value options: 0
+                                           range: NSMakeRange(0, [value length])
+                                    withTemplate: template];
+}
+
+static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngular)
+{
+  static NSString *ws = @"[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*";
+  NSMutableString *s;
+  NSRegularExpression *regex;
+  NSString *pattern, *replaced;
+
+  s = [NSMutableString stringWithString: (value ? value : @"")];
+
+  // Mask every @import, inside <style> or not (also the forms split by spaces)
+  pattern = [NSString stringWithFormat: @"@%@i%@m%@p%@o%@r%@t", ws, ws, ws, ws, ws, ws];
+  regex = [NSRegularExpression regularExpressionWithPattern: pattern
+                                                    options: NSRegularExpressionCaseInsensitive
+                                                      error: NULL];
+  replaced = [regex stringByReplacingMatchesInString: s options: 0
+                                               range: NSMakeRange(0, [s length])
+                                        withTemplate: @"@im****"];
+  if (replaced)
+    [s setString: replaced];
+  else
+    [s replaceOccurrencesOfString: @"@import" withString: @"@im****"
+                          options: NSCaseInsensitiveSearch range: NSMakeRange(0, [s length])];
+
+  if (stripAngular)
+    {
+      [s replaceOccurrencesOfString: @"{{" withString: @"{\\{"
+                            options: 0 range: NSMakeRange(0, [s length])];
+      [s replaceOccurrencesOfString: @"}}" withString: @"}/}"
+                            options: 0 range: NSMakeRange(0, [s length])];
+      replaced = _replaceOrNil (s, @"(&#x0*7b;&#x0*7b;)|(&#0*123;&#0*123;)", @"{\\\\{");
+      if (replaced)
+        replaced = _replaceOrNil (replaced, @"(&#x0*7d;&#x0*7d;)|(&#0*125;&#0*125;)", @"}/}");
+      if (replaced)
+        [s setString: replaced];
+      else
+        // Last resort: no character reference can be decoded into a brace
+        [s replaceOccurrencesOfString: @"&#" withString: @"&amp;#"
+                              options: 0 range: NSMakeRange(0, [s length])];
+    }
+
+  return s;
+}
+
 /**
  * Get the safe string avoiding HTML injection
  * @param stripHTMLCode Remove all HTML code from content
@@ -1139,7 +1200,9 @@ static inline BOOL _isControlCharacter (unichar c)
   }  
   NS_HANDLER
   {
-    [self logWithFormat: @"Error while stripping HTML injection : %@", [localException name]];
+    [self logWithFormat: @"Error while stripping HTML injection : %@ (%@)",
+          [localException name], [localException reason]];
+    result = _failSafeHTMLInjectionFilter (result, stripAngular);
   }
   NS_ENDHANDLER;
   
