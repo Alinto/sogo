@@ -57,6 +57,24 @@
 
 #define XMLNS_INVERSEDAV @"urn:inverse:params:xml:ns:inverse-dav"
 
+/* A folder name holding CR, LF or NUL cannot be a real IMAP mailbox
+   (RFC 3501) and must never reach an IMAP command. */
+static BOOL _folderNameHasLineBreak (NSString *name)
+{
+  NSUInteger count, max;
+  unichar c;
+
+  max = [name length];
+  for (count = 0; count < max; count++)
+    {
+      c = [name characterAtIndex: count];
+      if (c == '\r' || c == '\n' || c == 0)
+        return YES;
+    }
+
+  return NO;
+}
+
 @implementation SOGoMailAccount
 
 static NSString *inboxFolderName = @"INBOX";
@@ -1104,6 +1122,8 @@ static NSString *inboxFolderName = @"INBOX";
   if ([_key hasPrefix: @"folder"])
   {
     folderName = [[_key substringFromIndex: 6] fromCSSIdentifier];
+    if (_folderNameHasLineBreak (folderName))
+      return [NSException exceptionWithHTTPStatus: 404 /* Not Found */];
 
     namespaces = [NSMutableArray array];
     [self _appendNamespaces: namespaces];
