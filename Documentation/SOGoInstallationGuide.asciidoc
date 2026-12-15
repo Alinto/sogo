@@ -1634,6 +1634,16 @@ https://myopenid.net/.well-known/openid-configuration
 
 |S |SOGoOpenIdEmailParam
 |Name of the parameter from user profile that contains the mail/uid.
+Its value must be an email address: SOGo uses it as the login of the
+user, who must exist in the user sources (LDAP or SQL).
+
+SOGo trusts this value as it is. The OpenID provider must not let a
+user choose or change it, for example through self-registration or
+profile editing without the address being checked by an administrator.
+Otherwise a user could enter the address of another user and open
+their SOGo account. If needed, map this parameter to an attribute that
+only the administrator manages (for example the `mail` attribute of
+your directory) and set _SOGoOpenIdEmailParam_ to its name.
 
 Defaults to `email` when unset.
 
