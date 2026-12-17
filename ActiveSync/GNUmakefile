@@ -24,6 +24,7 @@ ActiveSync_OBJC_FILES =			\
 	NSString+ActiveSync.m		\
 	SOGoActiveSyncDispatcher.m	\
 	SOGoActiveSyncDispatcher+Sync.m \
+	SOGoActiveSyncDispatcher+Find.m \
 	SOGoMailObject+ActiveSync.m 	\
 	SOGoSyncCacheObject.m		\
 	SoObjectWebDAVDispatcher+ActiveSync.m
