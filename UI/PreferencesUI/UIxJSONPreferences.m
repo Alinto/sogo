@@ -423,6 +423,9 @@ static SoProduct *preferencesProduct = nil;
   if (![[defaults source] objectForKey: @"SOGoMailDisplayFullEmail"])
     [[defaults source] setObject: [NSNumber numberWithBool: [defaults mailDisplayFullEmail]]  forKey: @"SOGoMailDisplayFullEmail"];
 
+  if (![[defaults source] objectForKey: @"SOGoMailShowQuickActions"])
+    [[defaults source] setObject: [NSNumber numberWithBool: [defaults mailShowQuickActions]] forKey: @"SOGoMailShowQuickActions"];
+
   if (![[defaults source] objectForKey: @"SOGoMailComposeMessageType"])
     [[defaults source] setObject: [defaults mailComposeMessageType] forKey: @"SOGoMailComposeMessageType"];
 

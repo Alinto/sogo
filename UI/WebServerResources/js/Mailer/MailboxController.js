@@ -38,6 +38,12 @@
       this.nextAction = null;
       this.junkIcon = Preferences.defaults.mailJunkIcon;
 
+      // Delete button of the message list item quick actions
+      $scope.$on('sgMessageListItem:delete', function(event, message) {
+        event.stopPropagation();
+        vm.deleteMessage(message);
+      });
+
       if (!Mailbox.$virtualMode)
         this.selectedFolder.getLabels(); // fetch labels from server
 
@@ -497,6 +503,34 @@
         }
       }
     }
+
+    // Delete a single message from the list, without changing the selection of other messages
+    this.deleteMessage = function(message) {
+      var deleteSelectedMessage = vm.selectedFolder.isSelectedMessage(message.uid, message.$mailbox.path);
+
+      function _onDelete(index) {
+        if (Mailbox.$virtualMode) {
+          if (deleteSelectedMessage)
+            $state.go('mail.account.virtualMailbox');
+        }
+        else {
+          _unselectMessage(deleteSelectedMessage, index);
+        }
+      }
+
+      vm.selectedFolder.$deleteMessages([message]).then(_onDelete, function() {
+        if (vm.messageDialog === null)
+          vm.messageDialog = Dialog.confirm(l('Warning'),
+                                            l('The message could not be moved to the trash folder. Would you like to delete it immediately?'),
+                                            { ok: l('Delete') })
+            .then(function() {
+              return vm.selectedFolder.$deleteMessages([message], { withoutTrash: true }).then(_onDelete);
+            })
+            .finally(function() {
+              vm.messageDialog = null;
+            });
+      });
+    };
 
     this.confirmDeleteSelectedMessages = function($event) {
       var selectedMessages = vm.selectedFolder.selectedMessages();

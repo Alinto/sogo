@@ -23,6 +23,37 @@
   .sg-category-dot {
     border-color: rgba(255, 255, 255, .9);
   }
+
+  // Quick actions of a message (SOGoMailShowQuickActions), revealed on hover
+  .sg-tile-actions {
+    margin: 0 $layout-gutter-width * 0.5;
+    display: none;
+    flex-direction: column;
+    align-self: center;
+    justify-content: center;
+    flex-shrink: 0;
+    .md-button.md-icon-button.sg-tile-action {
+      margin: 0;
+      padding: 0;
+      width: 24px;
+      height: 24px;
+      min-height: 24px;
+      line-height: 24px;
+      md-icon {
+        width: 18px;
+        height: 18px;
+        min-width: 18px;
+        min-height: 18px;
+        font-size: 18px;
+        line-height: 18px;
+      }
+    }
+  }
+  @media (hover: hover) {
+    .sg-message-list-item:not(.sg-skeleton):hover .sg-tile-actions {
+      display: flex;
+    }
+  }
 }
 
 // Container for the linear progress bar of the quota

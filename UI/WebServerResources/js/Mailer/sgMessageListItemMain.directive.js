@@ -8,7 +8,26 @@
    * @memberof SOGo.MailerUI
    * @example:
   */
-  function sgMessageListItemMain() {
+  sgMessageListItemMain.$inject = ['sgSettings', 'Preferences'];
+  function sgMessageListItemMain(Settings, Preferences) {
+    var quickActions = '';
+
+    if (Preferences.defaults.SOGoMailShowQuickActions) {
+      // Optional buttons revealed when hovering a message (see SOGoMailShowQuickActions)
+      quickActions = [
+        '<div class="sg-tile-actions">',
+        '  <md-button class="md-icon-button sg-tile-action" aria-label="' + l('Delete') + '" title="' + l('Delete') + '"',
+        '             ng-click="$ctrl.deleteMessage($event)">',
+        '    <md-icon>delete</md-icon>',
+        '  </md-button>',
+        '  <md-button class="md-icon-button sg-tile-action sg-tile-action-read" ng-click="$ctrl.toggleRead($event)">',
+        '    <md-icon md-svg-src="' + [Settings.resourcesURL(), 'img', 'mark_email_read.svg'].join('/') + '"><!-- mark as read --></md-icon>',
+        '    <md-icon class="ng-hide" md-svg-src="' + [Settings.resourcesURL(), 'img', 'mark_email_unread.svg'].join('/') + '"><!-- mark as unread --></md-icon>',
+        '  </md-button>',
+        '</div>'
+      ].join('');
+    }
+
     return {
       restrict: 'C',
       require: '^^sgMessageListItem',
@@ -32,6 +51,7 @@
         '    </md-button>',
         '  </div>',
         '</div>',
+        quickActions,
         '<div class="sg-tile-icons">',
         '  <md-icon class="ng-hide sg-icon-star">star</md-icon>',
         '  <md-icon class="ng-hide">reply</md-icon>',
@@ -92,6 +112,12 @@
       }
 
       this.senderElement = contentDivElement.find('span')[1];
+
+      this.readButtonElement = $element[0].querySelector('.sg-tile-action-read');
+      if (this.readButtonElement) {
+        this.readIconElement = this.readButtonElement.children[0];
+        this.unreadIconElement = this.readButtonElement.children[1];
+      }
 
       _.forEach(contentDivElement.find('div'), function(div) {
         if (div.classList.contains('sg-tile-subject'))
@@ -180,6 +206,15 @@
                         $ctrl.message.isforwarded);
           setVisibility($ctrl.attachmentIconElement,
                         $ctrl.message.hasattachment);
+
+          // Quick action: toggle read/unread
+          if ($ctrl.readButtonElement) {
+            var readLabel = $ctrl.message.isread ? l('Mark as Unread') : l('Mark as Read');
+            $ctrl.readButtonElement.setAttribute('title', readLabel);
+            $ctrl.readButtonElement.setAttribute('aria-label', readLabel);
+            setVisibility($ctrl.readIconElement, !$ctrl.message.isread);
+            setVisibility($ctrl.unreadIconElement, $ctrl.message.isread);
+          }
         }
 
         // Call original method on parent controller
@@ -213,6 +248,19 @@
       else
         this.threadIconElement.classList.remove('md-rotate-180-ccw');
       this.message.toggleThread();
+    };
+
+    this.toggleRead = function($event) {
+      $event.stopPropagation();
+      $event.preventDefault();
+      this.message.toggleRead();
+    };
+
+    this.deleteMessage = function($event) {
+      $event.stopPropagation();
+      $event.preventDefault();
+      // Handled by MailboxController, which knows how to select the next message
+      $scope.$emit('sgMessageListItem:delete', this.message);
     };
 
   }

@@ -644,6 +644,16 @@ NSString *SOGoPasswordRecoverySecondaryEmail = @"SecondaryEmail";
   return [self boolForKey: @"SOGoMailDisplayFullEmail"];
 }
 
+- (void) setMailShowQuickActions: (BOOL) newValue
+{
+  [self setBool: newValue forKey: @"SOGoMailShowQuickActions"];
+}
+
+- (BOOL) mailShowQuickActions
+{
+  return [self boolForKey: @"SOGoMailShowQuickActions"];
+}
+
 - (void) setMailDisplayRemoteInlineImages: (NSString *) newValue
 {
   [self setObject: newValue forKey: @"SOGoMailDisplayRemoteInlineImages"];
