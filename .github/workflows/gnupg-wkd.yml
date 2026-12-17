@@ -1,0 +1,121 @@
+name: GnuPG/WKD feature
+
+# Scoped to the OpenPGP/WKD feature branch and its PR: SOGo has no existing
+# CI, and a full server build (SOPE/Objective-C via GNUmakefile) is out of
+# scope here. This only covers the UI/WebServerResources JS this feature
+# touches.
+on:
+  push:
+    branches:
+      - feature/openpgp-wkd-support
+    paths: &feature_paths
+      - 'UI/WebServerResources/js/Mailer/GnuPG*'
+      - 'UI/WebServerResources/js/Mailer/MessageController.js'
+      - 'UI/WebServerResources/js/Preferences/Preferences.service.js'
+      - 'UI/WebServerResources/Gruntfile.js'
+      - 'UI/WebServerResources/package.json'
+      - '.github/workflows/gnupg-wkd.yml'
+  pull_request:
+    paths: *feature_paths
+
+# With PR #436 open against Alinto/sogo:master, a push to this branch fires
+# both the push trigger above and a pull_request "synchronize" event for the
+# same commit - two redundant runs otherwise. Cancel the stale one so only
+# the latest run per ref/PR survives.
+concurrency:
+  group: gnupg-wkd-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Core logic unit tests (Node, no server)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install UI dependencies
+        working-directory: UI/WebServerResources
+        run: npm install
+      - name: Run GnuPG core unit tests
+        working-directory: UI/WebServerResources
+        run: npm test
+
+  ui-build:
+    name: UI build smoke test (vendor bundle + concat/minify)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install UI dependencies
+        working-directory: UI/WebServerResources
+        run: npm install
+      - name: Build vendor bundle (openpgp.js etc.)
+        working-directory: UI/WebServerResources
+        run: npx grunt static
+      - name: Assert the vendored openpgp.js comes from the same install the unit tests exercise
+        # The Node unit tests require('openpgp'), which resolves to
+        # node_modules/openpgp's "main" (dist/node/openpgp.min.js), while the
+        # browser gets Gruntfile.js's uglify:vendor copy of dist/openpgp.min.js -
+        # a different file within the same package. uglify strips the version
+        # banner comment on minification, so there's nothing to compare in the
+        # built output; instead assert structurally that the Gruntfile sources
+        # the browser bundle from that same node_modules/openpgp install, so
+        # both builds are always the one npm-installed version by construction.
+        working-directory: UI/WebServerResources
+        run: |
+          node -e "
+            var fs = require('fs');
+            var src = fs.readFileSync('Gruntfile.js', 'utf8');
+            var m = src.match(/'js\/vendor\/openpgp\.min\.js':\s*\[\s*'([^']*)'\s*\]/);
+            if (!m) {
+              console.error('Could not find the js/vendor/openpgp.min.js uglify:vendor entry in Gruntfile.js');
+              process.exit(1);
+            }
+            if (m[1] !== 'node_modules/openpgp/dist/openpgp.min.js') {
+              console.error('Expected js/vendor/openpgp.min.js to be built from node_modules/openpgp/dist/openpgp.min.js (the installed openpgp package), got: ' + m[1]);
+              process.exit(1);
+            }
+            console.log('OK: js/vendor/openpgp.min.js is built from the same node_modules/openpgp install as the Node unit tests (' + require('openpgp/package.json').version + ')');
+          "
+      - name: Build and minify app JS bundles
+        working-directory: UI/WebServerResources
+        run: npx grunt uglify:dev
+      - name: Lint the GnuPG/WKD source files
+        working-directory: UI/WebServerResources
+        run: npx jshint js/Mailer/GnuPG.core.js js/Mailer/GnuPG.service.js
+      - name: Assert GnuPG.core.js is configured to load before the Mailer services
+        # jshint and the full repo-wide `grunt js` lint gate have pre-existing,
+        # unrelated failures (79 errors across the UI as of this branch) - not
+        # this feature's scope to fix, so this job only lints the files it adds
+        # and checks the one thing that could silently break the feature: the
+        # Gruntfile glob for js/Mailer/*.service.js never matches GnuPG.core.js,
+        # so it needs an explicit, ordered entry - see Gruntfile.js.
+        #
+        # This inspects the Gruntfile's own js_files array for js/Mailer.services.js
+        # rather than grepping byte offsets in the minified output: the array is
+        # the actual source of ordering truth, and this check survives any future
+        # change to variable/factory names or how uglify concatenates the bundle.
+        working-directory: UI/WebServerResources
+        run: |
+          node -e "
+            var fs = require('fs');
+            var src = fs.readFileSync('Gruntfile.js', 'utf8');
+            var m = src.match(/'js\/Mailer\.services\.js':\s*\[([^\]]*)\]/);
+            if (!m) { console.error('Could not find the js/Mailer.services.js entry in Gruntfile.js'); process.exit(1); }
+            var entries = m[1].split(',').map(function(s) { return s.trim().replace(/^'|'\$/g, ''); });
+            var coreIndex = entries.indexOf('js/Mailer/GnuPG.core.js');
+            var serviceGlobIndex = entries.findIndex(function(e) { return e.indexOf('*.service.js') !== -1; });
+            if (coreIndex === -1 || serviceGlobIndex === -1) {
+              console.error('Expected both js/Mailer/GnuPG.core.js and a *.service.js glob in the js/Mailer.services.js entry, got: ' + entries.join(', '));
+              process.exit(1);
+            }
+            if (coreIndex >= serviceGlobIndex) {
+              console.error('js/Mailer/GnuPG.core.js must be listed before the *.service.js glob, so window.SOGoGnuPGCore exists when GnuPG.service.js runs');
+              process.exit(1);
+            }
+            console.log('OK: GnuPG.core.js (index ' + coreIndex + ') is configured before the *.service.js glob (index ' + serviceGlobIndex + ')');
+          "
