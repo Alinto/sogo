@@ -83,6 +83,20 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <unistd.h>
 
+//
+// Sync status of a collection we can't open although it exists, for example
+// because of an IMAP error. 16 is "Retry"; 5 ("Server error") is the other
+// status MS-ASCMD documents for a transient server condition.
+//
+#define SYNC_STATUS_RETRY 16
+
+//
+// Sync status of a collection that no longer exists, or whose id we don't know:
+// "The folder hierarchy has changed", the client must run a FolderSync.
+// Status 8 (object not found) is not used, Outlook doesn't like it.
+//
+#define SYNC_STATUS_HIERARCHY_CHANGED 12
+
 @implementation SOGoActiveSyncDispatcher (Sync)
 
 - (void) _setOrUnsetSyncRequest: (BOOL) set
@@ -1912,6 +1926,57 @@ FIXME
 }
 
 //
+// Answers a mail folder that can't be opened by design (see -_isNonSelectableMailFolder:)
+// as an empty folder. Without a SyncKey in the reply, clients like iOS repeat their
+// initial Sync forever (bug #5872).
+//
+- (void) _appendEmptyMailFolderCollection: (NSString *) theCollectionId
+                                  syncKey: (NSString *) theSyncKey
+                                 inBuffer: (NSMutableString *) theBuffer
+                           changeDetected: (BOOL *) changeDetected
+{
+  BOOL knownKey;
+
+  // We only ever hand out SyncKey -1 for these folders. Any other key dates from
+  // when the folder could be opened: ask for a complete resync (Status 3) so that
+  // the client drops the messages and pending changes it still holds for it.
+  knownKey = ([theSyncKey isEqualToString: @"0"] || [theSyncKey isEqualToString: @"-1"]);
+
+  [theBuffer appendString: @"<Collection>"];
+  [theBuffer appendString: @"<Class>Email</Class>"];
+  [theBuffer appendFormat: @"<SyncKey>%@</SyncKey>", (knownKey ? @"-1" : @"0")];
+  [theBuffer appendFormat: @"<CollectionId>%@</CollectionId>", [theCollectionId activeSyncRepresentationInContext: context]];
+  [theBuffer appendFormat: @"<Status>%d</Status>", (knownKey ? 1 : 3)];
+  [theBuffer appendString: @"</Collection>"];
+
+  // Like for any folder, only the first SyncKey or a resync is a change to push.
+  if (![theSyncKey isEqualToString: @"-1"])
+    *changeDetected = YES;
+}
+
+//
+// Answers a collection we can't open with an explicit status. An empty reply makes
+// clients like iOS repeat the same Sync several hundred times per minute.
+//
+- (void) _appendCollection: (NSString *) theCollectionId
+                   syncKey: (NSString *) theSyncKey
+                    status: (int) theStatus
+                  inBuffer: (NSMutableString *) theBuffer
+{
+  [theBuffer appendString: @"<Collection>"];
+  [theBuffer appendFormat: @"<SyncKey>%@</SyncKey>", (theSyncKey ? [theSyncKey activeSyncRepresentationInContext: context] : @"0")];
+  [theBuffer appendFormat: @"<CollectionId>%@</CollectionId>", (theCollectionId ? [theCollectionId activeSyncRepresentationInContext: context] : @"")];
+  [theBuffer appendFormat: @"<Status>%d</Status>", theStatus];
+  [theBuffer appendString: @"</Collection>"];
+
+  // The status is pushed at the end of the Sync request at the latest (see
+  // -processSync:inResponse:), not at once: a client using HeartbeatInterval would
+  // otherwise come back immediately, in a loop, for as long as the folder can't be
+  // opened. A request without HeartbeatInterval is answered at once anyway.
+  syncStatusPending = YES;
+}
+
+//
 //
 //
 - (void) processSyncCollection: (id <DOMElement>) theDocumentElement
@@ -1931,7 +1996,9 @@ FIXME
 
   changeBuffer = [NSMutableString string];
   commandsBuffer = [NSMutableString string];
-  
+
+  // Not set by -realCollectionIdWithFolderType: when the request has no CollectionId.
+  folderType = ActiveSyncGenericFolder;
   collectionId = [[(id)[theDocumentElement getElementsByTagName: @"CollectionId"] lastObject] textValue];
   realCollectionId = [collectionId realCollectionIdWithFolderType: &folderType];
   realCollectionId = [self globallyUniqueIDToIMAPFolderName: realCollectionId  type: folderType];
@@ -1942,20 +2009,10 @@ FIXME
   if (collection == nil)
     {
       NSString *nameInCache;
-      BOOL knownKey;
+      int collectionStatus;
 
-      // Collection not found - next folderSync will do the cleanup
-      //NSLog(@"Sync Collection not found %@ %@", collectionId, realCollectionId);
-      //Outlook doesn't like following response
-      //[theBuffer appendString: @"<Collection>"];
-      //[theBuffer appendFormat: @"<SyncKey>%@</SyncKey>", syncKey];
-      //[theBuffer appendFormat: @"<CollectionId>%@</CollectionId>", collectionId];
-      //[theBuffer appendFormat: @"<Status>%d</Status>", 8];
-      //[theBuffer appendString: @"</Collection>"];
-
-      // Mail folders that FolderSync advertises but that can't be opened (see
-      // -_isNonSelectableMailFolder:) are answered as empty folders. Without a SyncKey
-      // in the reply, clients like iOS repeat their initial Sync forever (bug #5872).
+      // Mail folders that FolderSync advertises but that can't be opened are
+      // answered as empty folders.
       nameInCache = nil;
       if (realCollectionId)
         nameInCache = [NSString stringWithFormat: @"folder%@", realCollectionId];
@@ -1967,23 +2024,44 @@ FIXME
           if (debugOn)
             [self logWithFormat: @"EAS - processSyncCollection: %@ can't be opened, answering as an empty folder", realCollectionId];
 
-          // We only ever hand out SyncKey -1 for these folders. Any other key dates from
-          // when the folder could be opened: ask for a complete resync (Status 3) so that
-          // the client drops the messages and pending changes it still holds for it.
-          knownKey = ([syncKey isEqualToString: @"0"] || [syncKey isEqualToString: @"-1"]);
-
-          [theBuffer appendString: @"<Collection>"];
-          [theBuffer appendString: @"<Class>Email</Class>"];
-          [theBuffer appendFormat: @"<SyncKey>%@</SyncKey>", (knownKey ? @"-1" : @"0")];
-          [theBuffer appendFormat: @"<CollectionId>%@</CollectionId>", collectionId];
-          [theBuffer appendFormat: @"<Status>%d</Status>", (knownKey ? 1 : 3)];
-          [theBuffer appendString: @"</Collection>"];
-
-          // Like for any folder, only the first SyncKey or a resync is a change to push.
-          if (![syncKey isEqualToString: @"-1"])
-            *changeDetected = YES;
+          [self _appendEmptyMailFolderCollection: collectionId
+                                         syncKey: syncKey
+                                        inBuffer: theBuffer
+                                  changeDetected: changeDetected];
+          return;
         }
 
+      // A mail id only resolves if the folder is in the folder list we have just read
+      // from the IMAP server: it exists, but we failed to open it. If that list could
+      // not be read (it is never empty otherwise, there is always an INBOX), we can't
+      // tell a deleted folder from an existing one. In both cases the client must keep
+      // the folder and try again later.
+      // Any other id is stale: a deleted folder, a calendar or an address book, or an
+      // old id such as a bare folder name. The client must run a FolderSync.
+      if (folderType == ActiveSyncMailFolder && (realCollectionId || ![imapFolderGUIDS count]))
+        collectionStatus = SYNC_STATUS_RETRY;
+      else
+        collectionStatus = SYNC_STATUS_HIERARCHY_CHANGED;
+
+      // A stale mail id is recorded for FolderSync, which sends its <Delete>. If the
+      // device keeps syncing it after that, answer it as an empty folder to end the loop.
+      if (folderType == ActiveSyncMailFolder && collectionStatus == SYNC_STATUS_HIERARCHY_CHANGED &&
+          [self staleMailCollectionNeedsEmptyAnswer: collectionId])
+        {
+          [self _appendEmptyMailFolderCollection: collectionId
+                                         syncKey: syncKey
+                                        inBuffer: theBuffer
+                                  changeDetected: changeDetected];
+          return;
+        }
+
+      if (debugOn)
+        [self logWithFormat: @"EAS - processSyncCollection: %@ (%@) can't be opened, answering with Status %d", collectionId, realCollectionId, collectionStatus];
+
+      [self _appendCollection: collectionId
+                      syncKey: syncKey
+                       status: collectionStatus
+                     inBuffer: theBuffer];
       return;
     }
 
@@ -2001,15 +2079,22 @@ FIXME
        [self logWithFormat: @"EAS - processSyncCollection: no folderMetadata found: %@", [collection nameInContainer]];
 
       // We request foldersync to initialize the missing metadata.
-      // We skip root-folders for shared mailboxes (shared and shared/jdoe@example.com).
-      if (![collection isKindOfClass: [SOGoMailNamespace class]])
+      // Root-folders for shared mailboxes (shared and shared/jdoe@example.com) can't
+      // be opened: they are answered as empty folders, like other non-selectable folders.
+      if ([collection isKindOfClass: [SOGoMailNamespace class]])
+        [self _appendEmptyMailFolderCollection: collectionId
+                                       syncKey: syncKey
+                                      inBuffer: theBuffer
+                                changeDetected: changeDetected];
+      else
         {
-          [theBuffer appendString: @"<Collection>"];
-          [theBuffer appendFormat: @"<SyncKey>%@</SyncKey>", syncKey];
-          [theBuffer appendFormat: @"<CollectionId>%@</CollectionId>", collectionId];
-          [theBuffer appendFormat: @"<Status>%d</Status>", 12];
-          [theBuffer appendString: @"</Collection>"];
+          [self _appendCollection: collectionId
+                          syncKey: syncKey
+                           status: SYNC_STATUS_HIERARCHY_CHANGED
+                         inBuffer: theBuffer];
 
+          // The folder exists and a FolderSync repairs its metadata: answer at once,
+          // as before, instead of at the end of the heartbeat.
           *changeDetected = YES;
         }
 
@@ -2670,6 +2755,8 @@ FIXME
   [self _setOrUnsetSyncRequest: YES  collections: allCollections];
   
   changeDetected = NO;
+  syncStatusPending = NO;
+  DESTROY(staleMailCollections);
   maxSyncResponseSize = [[SOGoSystemDefaults sharedSystemDefaults] maximumSyncResponseSize];
   heartbeatInterval = [[[(id)[theDocumentElement getElementsByTagName: @"HeartbeatInterval"] lastObject] textValue] intValue];
   internalInterval = [defaults internalSyncInterval];
@@ -2731,6 +2818,8 @@ FIXME
 
       // We're good to go to sync the collections
       s = [NSMutableString string];
+      syncStatusPending = NO;
+      imapFolderGUIDSUnreadable = NO;
 
       for (j = 0; j < [allCollections count]; j++)
         {
@@ -2767,6 +2856,10 @@ FIXME
                   // Make sure we end the heardbeat-loop.
                   heartbeatInterval = internalInterval = 1;
 
+                  // The newer Sync answers the status of the collections we couldn't
+                  // open: don't push this request's old buffer for them.
+                  syncStatusPending = NO;
+
                   break;
                 }
               else
@@ -2790,6 +2883,12 @@ FIXME
           break;
         }
     }
+
+  // A collection that we couldn't open in the last pass must get its status (see
+  // -_appendCollection:syncKey:status:inBuffer:): an empty response would make the
+  // client sync it again at once.
+  if (syncStatusPending)
+    changeDetected = YES;
 
   //
   // Only send a response if there are changes or MS-ASProtocolVersion is either 2.5 or 12.0,
