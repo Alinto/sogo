@@ -166,6 +166,38 @@ If the configuration parameter `SOGoUIxDebugEnabled` is unset or set to `NO` in 
 . Restore the value of `SOGoUIxDebugEnabled` (`NO` or unset);
 . Restart sogod.
 
+Using the Liquid Glass theme
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+SOGo ships an optional "Liquid Glass" theme in `WebServerResources/js/themes/liquid-glass.js`:
+frosted glass panels on a soft colour field, rounded tiles and blue accents, for the login page,
+mail, contacts, calendar, dialogs and preferences, with adjustments for small screens.
+To enable it, set the following parameter in `/etc/sogo/sogo.conf` and restart sogod:
+
+    SOGoUIAdditionalJSFiles = (js/themes/liquid-glass.js);
+
+The theme generates its Angular Material palettes at runtime and adds its own styles, so it is not
+necessary to regenerate `theme-default.css` as described above.
+
+Each user picks a variant under _Preferences > General > Theme_:
+
+[options="compact"]
+* *Liquid Glass Light* - light variant (default)
+* *Liquid Glass Dark* - dark variant
+* *Original Theme* - the standard SOGo look, the theme file then changes nothing
+* *Automatic* - Light or Dark, following the light/dark setting of the device
+
+The choice is stored per browser (`localStorage` key `pdb-theme`). The variant used when a user has
+not chosen one is set by the line `var PDB_DEFAULT_THEME='light';` at the top of the file
+(`dark`, `light`, `original` or `auto`).
+
+The theme also shows PDF and image attachments in a preview window instead of downloading them
+when the user clicks _View Attachment_. The few texts it adds are in English and Dutch and follow
+the user's language.
+
+The file only uses inline styles, `blob:` URLs and scripts served by SOGo, so it works with
+`SOGoContentSecurityPolicy` set to `enforce`.
+
 Version Control
 ---------------
 
