@@ -1178,3 +1178,13 @@ if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded'
   function add(){ if(document.getElementById('lg-loginpolish')) return; var s=document.createElement('style'); s.id='lg-loginpolish'; s.textContent=css; (document.head||document.documentElement).appendChild(s); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', add); else add();
 })();
+
+/* pdb-monthdays: readable day numbers in the calendar month view (SOGo's own CSS makes them light grey/white) */
+;(function(){var css=String.raw`
+html body [ui-view=calendars] .calendarView.monthView md-grid-tile .sg-calendar-tile-header,html body [ui-view=calendars] .calendarView.monthView md-grid-tile .sg-calendar-tile-header.md-fg{color:#c9d0dc !important}
+html body [ui-view=calendars] .calendarView.monthView md-grid-tile .sg-calendar-tile-header > span:not(.md-accent){color:#e6eaf2 !important;font-weight:600 !important}
+html body [ui-view=calendars] .calendarView.monthView md-grid-tile .sg-calendar-tile-header > span.md-accent,html body [ui-view=calendars] .calendarView.monthView md-grid-tile.dayOfToday .sg-calendar-tile-header > span{background:linear-gradient(160deg,#6b8fd0,#4a6fae) !important;color:#fff !important;border-radius:50%}
+html body [ui-view=calendars] .calendarView.monthView md-grid-tile.dayOfAnotherMonth{background-color:rgba(0,0,0,.12) !important}
+html body [ui-view=calendars] .calendarView.monthView md-grid-tile.dayOfAnotherMonth .sg-calendar-tile-header,html body [ui-view=calendars] .calendarView.monthView md-grid-tile.dayOfAnotherMonth .sg-calendar-tile-header > span:not(.md-accent){color:#7d8696 !important}
+`;function add(){if(window.PDB_THEME==='original')return;if(document.getElementById('pdb-monthdays'))return;var s=document.createElement('style');s.id='pdb-monthdays';s.textContent=css;(document.body||document.documentElement).appendChild(s);}
+if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',add);}else{add();}})();
