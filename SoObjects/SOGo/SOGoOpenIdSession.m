@@ -808,7 +808,12 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
           NSLog(@"refresh token response: %@", refreshTokenRet);
         }
         self->accessToken = [refreshTokenRet objectForKey: @"access_token"];
-        self->refreshToken = [refreshTokenRet objectForKey: @"refresh_token"];
+        // The provider may keep the same refresh token and not send it
+        // again (RFC 6749, section 6): keep the one we used then.
+        if ([[refreshTokenRet objectForKey: @"refresh_token"] length])
+          self->refreshToken = [refreshTokenRet objectForKey: @"refresh_token"];
+        else
+          self->refreshToken = userRefreshToken;
         self->refreshExpiresIn = [refreshTokenRet objectForKey: @"refresh_expires_in"];
         self->tokenType = [refreshTokenRet objectForKey: @"token_type"];
         self->expiresIn = [refreshTokenRet objectForKey: @"expires_in"];
@@ -827,6 +832,50 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
     [result setObject: @"invalid-url" forKey: @"error"];
   
   return result;
+}
+
+/*
+ * Refresh the access token now, for example when the IMAP server has just
+ * rejected it although the next userinfo check is not due yet. The token of
+ * this session (the one from the cookie) is first resolved to the current
+ * one. The new token is linked to the cookie's token, so that the rest of
+ * the request finds it and the cookie gets updated.
+ * Returns the new token, or the current one if it cannot be refreshed.
+ */
+- (NSString *) renewToken
+{
+  GCSOpenIdFolder *folder;
+  NSString *cookieToken, *currentToken, *storedRefreshToken;
+  NSMutableDictionary *result;
+
+  if (!openIdEnableRefreshToken || ![self->accessToken length])
+    return [self getCurrentToken];
+
+  folder = [[GCSFolderManager defaultFolderManager] openIdFolder];
+  cookieToken = self->accessToken;
+  currentToken = [self getCurrentToken];
+  storedRefreshToken = [folder getRefreshToken: currentToken];
+  if (![storedRefreshToken length])
+    return currentToken;
+
+  self->accessToken = currentToken;
+  result = [self refreshToken: storedRefreshToken];
+  if ([[result objectForKey: @"error"] isEqualToString: @"ok"]
+      && [self->accessToken length]
+      && ![self->accessToken isEqualToString: currentToken])
+  {
+    [folder deleteOpenIdSessionFor: currentToken];
+    [folder writeOpenIdSession: self->accessToken
+                withOldSession: cookieToken
+              withRefreshToken: self->refreshToken
+                    withExpire: self->expiresIn
+             withRefreshExpire: self->refreshExpiresIn];
+    [self logWithFormat: @"OpenId access token renewed"];
+    return self->accessToken;
+  }
+
+  self->accessToken = currentToken;
+  return currentToken;
 }
 
 - (NSMutableDictionary *) fetchUserInfo
@@ -1016,6 +1065,18 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
 
 - (NSString *) login: (NSString *) email
 {
+  NSString *newToken;
+
+  // The token from the cookie may already have been refreshed, for example
+  // by an earlier check in the same request or by a parallel request: use
+  // the new one, as -getCurrentToken does, instead of checking the old one.
+  if ([self->accessToken length])
+  {
+    newToken = [[[GCSFolderManager defaultFolderManager] openIdFolder] getNewToken: self->accessToken];
+    if ([newToken length])
+      self->accessToken = newToken;
+  }
+
   //Check if we need to fetch userinfo
   if(self->userTokenInterval > 0 && [self _loadUserFromCache: email])
   {

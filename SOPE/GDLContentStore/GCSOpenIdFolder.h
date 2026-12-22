@@ -43,7 +43,7 @@
 - (void) createFolderIfNotExists;
 - (BOOL) canConnectStore;
 
-- (NSString *) getRefreshToken: (NSString *) _user_session useOldSession: (BOOL) use_old_session;
+- (NSString *) getRefreshToken: (NSString *) _user_session;
 - (NSString *) getNewToken: (NSString *) _old_session;
 - (NSException *) writeOpenIdSession: (NSString *) _user_session
                   withOldSession: (NSString *) _old_session

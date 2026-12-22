@@ -363,7 +363,11 @@
         //If the token has been refresh during the request, we need to use the new access_token
         //as the one from the cookie is no more valid
         session = [SOGoOpenIdSession OpenIdSessionWithToken: password domain: loginDomain];
-        password = [session getCurrentToken];
+        //The server rejected the token (e.g. expired before the next check): refresh it now
+        if (renew)
+          password = [session renewToken];
+        else
+          password = [session getCurrentToken];
       }
 #if defined(SAML2_CONFIG)
       else if ([authType isEqualToString: @"saml2"])

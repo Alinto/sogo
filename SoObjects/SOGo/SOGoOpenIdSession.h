@@ -108,6 +108,7 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer);
 - (NSString *) getRefreshToken; 
 - (NSString *) getToken;
 - (NSString *) getCurrentToken; 
+- (NSString *) renewToken;
 - (NSString *) loginUrl: (NSString *) oldLocation;
 - (NSMutableDictionary *) fetchToken: (NSString *) code redirect: (NSString *) oldLocation;
 
