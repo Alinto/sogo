@@ -818,6 +818,15 @@ NSComparisonResult languageSort(id el1, id el2, void *context)
   return [self boolForKey: @"SOGoOpenIdSendDomainInfo"];
 }
 
+/* Verify the OpenID provider's TLS certificate, unless explicitly disabled */
+- (BOOL) openIdTLSVerify
+{
+  if ([self objectForKey: @"SOGoOpenIdTLSVerify"])
+    return [self boolForKey: @"SOGoOpenIdTLSVerify"];
+
+  return YES;
+}
+
 - (int) openIdTokenCheckInterval
 {
 

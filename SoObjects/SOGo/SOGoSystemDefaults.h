@@ -112,6 +112,7 @@ NSComparisonResult languageSort(id el1, id el2, void *context);
 - (BOOL) openIdLogoutEnabled: (NSString *) _domain;
 - (int) openIdTokenCheckInterval;
 - (BOOL) openIdSendDomainInfo;
+- (BOOL) openIdTLSVerify;
 
 - (NSString *) SAML2PrivateKeyLocation;
 - (NSString *) SAML2CertificateLocation;

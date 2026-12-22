@@ -174,6 +174,11 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
     if (domainInfo && [domainInfo respondsToSelector: @selector (boolValue)])
         sendDomainInfo = [domainInfo boolValue];
 
+    tlsVerify = YES;
+    domainInfo = [_config objectForKey: @"SOGoOpenIdTLSVerify"];
+    if (domainInfo && [domainInfo respondsToSelector: @selector (boolValue)])
+        tlsVerify = [domainInfo boolValue];
+
     intForKey = [_config objectForKey: @"SOGoOpenIdTokenCheckInterval"];
     if (intForKey && [intForKey respondsToSelector: @selector (intValue)])
           userTokenInterval = [intForKey intValue];
@@ -202,6 +207,7 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
   sd = [SOGoSystemDefaults sharedSystemDefaults];
   SOGoOpenIDDebugEnabled = [sd openIdDebugEnabled];
   openIdSessionIsOK = NO;
+  tlsVerify = YES;
 
   //Check if there is a root config or config per domain
   if(_domain != nil && [sd doesLoginTypeByDomain])
@@ -228,6 +234,7 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
     openIdEnableRefreshToken = [sd openIdEnableRefreshToken];
     userTokenInterval        = [sd openIdTokenCheckInterval];
     sendDomainInfo           = [sd openIdSendDomainInfo];
+    tlsVerify                = [sd openIdTLSVerify];
     forDomain = _domain;
 
     [self _loadSessionFromCache: _domain];
@@ -318,8 +325,19 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer)
     
 
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 60L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    // The provider's answers decide who logs in, and the client secret and
+    // tokens are sent to it: verify its certificate unless disabled
+    // (SOGoOpenIdTLSVerify = NO, for test setups only).
+    if (self->tlsVerify)
+    {
+      curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+      curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+    }
+    else
+    {
+      curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+      curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    }
 
     buffer = [NSMutableData data];
     buffHeaders = [NSMutableData data];

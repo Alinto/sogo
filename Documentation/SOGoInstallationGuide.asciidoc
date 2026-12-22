@@ -1664,7 +1664,27 @@ Defaults to `0` when unset.
 the others applicaitons as well. The openid server must have a end_session_endpoint.
 
 Defaults to `NO` when unset.
+
+|S |SOGoOpenIdTLSVerify
+|Verify the TLS certificate of the OpenID provider, using the system's
+trusted certificate authorities. If the provider uses a certificate from a
+private certificate authority, add that authority to the system's trust
+store.
+
+Set to `NO` only for test setups: without verification, anyone able to
+intercept the traffic between SOGo and the provider can read the client
+secret and the tokens, and log in as any user.
+
+Can also be set per domain. Defaults to `YES` when unset.
 |=======================================================================
+
+NOTE: SOGo verifies the TLS certificate of the OpenID provider (configuration,
+token and user info endpoints) against the system's trusted certificate
+authorities. If your provider uses a self-signed certificate or one from a
+private certificate authority, add that authority to the system's trust store
+(for example with `update-ca-certificates` on Debian and Ubuntu, or
+`update-ca-trust` on RHEL). Verification can be disabled with
+_SOGoOpenIdTLSVerify_ (see above), for test setups only.
 
 
 The tricky part shows up for the imap and smtp sever. SOGo doesn't know the password
@@ -4443,6 +4463,12 @@ current version of SOGo from the previous release.
 
 [cols="100a"]
 |=======================================================================
+
+h|5.12.15
+|With OpenID authentication, SOGo now verifies the TLS certificate of the
+OpenID provider. If the provider uses a self-signed certificate or one from
+a private certificate authority, add that authority to the system's trust
+store, or set `SOGoOpenIdTLSVerify = NO` (test setups only).
 
 h|5.12.11
 |If you enable Password Recovery, new mandatory settings `SOGoPasswordRecoveryBaseURLs`

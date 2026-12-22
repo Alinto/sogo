@@ -68,6 +68,7 @@ size_t curl_body_function(void *ptr, size_t size, size_t nmemb, void *buffer);
   NSString *openIdEmailParam;
   BOOL openIdEnableRefreshToken;
   BOOL sendDomainInfo;
+  BOOL tlsVerify;
 
   NSString *forDomain;
 
