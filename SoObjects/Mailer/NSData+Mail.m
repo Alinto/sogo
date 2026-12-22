@@ -104,19 +104,37 @@
 
 /*
  * Excpected form is: "=?charset?encoding?encoded text?=".
+ *
+ * The header is decoded in one pass: each encoded word is decoded and
+ * appended, then the loop goes on with the rest of the header. It used to
+ * call itself on a copy of the rest for each word, which was quadratic and
+ * used one stack frame per word.
  */
 - (NSString *) decodedHeader
 {
-  const char *cData;
-  unsigned int len, i, j;
-  NSString *decodedString;
+  const char *bytes, *cData;
+  unsigned int total, base, len, i, j;
+  NSMutableString *result;
+  NSString *decodedString, *word;
+  BOOL more;
 
-  cData = [self bytes];
-  len = [self length];
-  decodedString = nil;
+  bytes = [self bytes];
+  total = [self length];
 
-  if (len)
+  if (!total)
+    return @"";
+
+  result = [NSMutableString string];
+  base = 0;
+
+  do
     {
+      // The part still to decode: bytes base to total
+      cData = bytes + base;
+      len = total - base;
+      decodedString = nil;
+      more = NO;
+
       if (len > 6)
 	{
 	  // Find beginning of encoded text
@@ -132,7 +150,7 @@
 	      NSString *enc;
 
 	      if (i > 1)
-		decodedString = [[[NSString alloc] initWithData: [self subdataWithRange: NSMakeRange(0, (i-1))]
+		decodedString = [[[NSString alloc] initWithData: [self subdataWithRange: NSMakeRange(base, (i-1))]
 							encoding: NSASCIIStringEncoding] autorelease];
 	      cData += 2; // skip "=?"
 	      i++;
@@ -143,7 +161,7 @@
 		  cData++;
 		  j++;
 		}
-	      enc = [[[NSString alloc] initWithData:[self subdataWithRange: NSMakeRange(i, j-i)]
+	      enc = [[[NSString alloc] initWithData:[self subdataWithRange: NSMakeRange(base + i, j-i)]
 				       encoding: NSASCIIStringEncoding] autorelease];
 
 	      i = j + 3; // skip "?q?"
@@ -166,51 +184,57 @@
 		      j++;
 		    }
 
-		  d = [self subdataWithRange: NSMakeRange(i, j-i)];
+		  d = [self subdataWithRange: NSMakeRange(base + i, j-i)];
 		  if (isQuotedPrintable)
 		    d = [d dataByDecodingQuotedPrintable];
 		  else
 		    d = [d dataByDecodingBase64];
 
+		  word = [NSString stringWithData: d usingEncodingNamed: enc];
 		  if (decodedString)
 		    {
-		      decodedString = [NSString stringWithFormat: @"%@%@",
-						decodedString, [NSString stringWithData: d
-								     usingEncodingNamed: enc]];
+		      if (word)
+			decodedString = [decodedString stringByAppendingString: word];
 		    }
 		  else
-		    decodedString = [NSString stringWithData: d
-					  usingEncodingNamed: enc];
+		    decodedString = word;
 
 		  j += 2; // skip "?="
 		  if (j < len)
 		    {
-		      // Recursively decode the remaining part
-		      decodedString = [NSString stringWithFormat: @"%@%@",
-						decodedString,
-					 [[self subdataWithRange: NSMakeRange(j, len-j)] decodedHeader]];
+		      // Go on with the remaining part
+		      if (decodedString)
+			[result appendString: decodedString];
+		      base += j;
+		      more = YES;
+		      continue;
 		    }
 		}
 	      else
 		decodedString = nil;
 	    }
 	}
+
       if (!decodedString)
 	{
+	  NSData *rest;
+
+	  rest = base ? [self subdataWithRange: NSMakeRange(base, len)] : self;
 	  decodedString
-	    = [[NSString alloc] initWithData: self
+	    = [[NSString alloc] initWithData: rest
 				encoding: NSUTF8StringEncoding];
 	  if (!decodedString)
 	    decodedString
-	      = [[NSString alloc] initWithData: self
+	      = [[NSString alloc] initWithData: rest
 				  encoding: NSISOLatin1StringEncoding];
 	  [decodedString autorelease];
 	}
+      if (decodedString)
+	[result appendString: decodedString];
     }
-  else
-    decodedString = @"";
+  while (more);
 
-  return decodedString;
+  return result;
 }
 
 //
