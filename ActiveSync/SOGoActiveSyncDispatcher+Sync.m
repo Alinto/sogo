@@ -1927,7 +1927,7 @@ FIXME
 
   SOGoMicrosoftActiveSyncFolderType folderType;
   unsigned int windowSize, v, status, i;
-  BOOL getChanges, first_sync;
+  BOOL getChanges, clientWantsChanges, first_sync;
 
   changeBuffer = [NSMutableString string];
   commandsBuffer = [NSMutableString string];
@@ -2037,6 +2037,9 @@ FIXME
 
   if ([value count] && [[[value lastObject] textValue] length])
     getChanges = [[[value lastObject] textValue] boolValue];
+
+  // getChanges is reset below when commands were processed; keep what the client asked for.
+  clientWantsChanges = getChanges;
                   
   first_sync = NO;
 
@@ -2511,7 +2514,11 @@ FIXME
 
   // MoreAvailable breaks Windows Mobile devices if not between <Status> and <Commands>
   // https://social.msdn.microsoft.com/Forums/en-US/040b254e-f47e-4cc1-a397-6d8393cdb819/airsyncmoreavailable-breaks-windows-mobile-devices-what-am-i-doing-wrong?forum=os_exchangeprotocols
-  if ([folderMetadata objectForKey: @"MoreAvailable"])
+  //
+  // Only send it if the client asked for changes. A client that sent GetChanges=0
+  // (e.g. only to Fetch an item) may otherwise repeat the same request at once, and
+  // the flag is never cleared since no changes are computed for such a request.
+  if (clientWantsChanges && [folderMetadata objectForKey: @"MoreAvailable"])
     [theBuffer appendString: @"<MoreAvailable/>"];
 
   [theBuffer appendString: commandsBuffer];
