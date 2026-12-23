@@ -29,6 +29,7 @@
 
 #import "SOGoCache.h"
 #import "SOGoSAML2Exceptions.h"
+#import "SOGoSession.h"
 #import "SOGoSystemDefaults.h"
 #import "SOGoUserManager.h"
 
@@ -376,6 +377,7 @@ static NSMapTable *serverTable = nil;
     g_object_unref (lassoLogin);
   [login release];
   [identifier release];
+  [sessionKey release];
   [assertion release];
   [identity release];
   [session release];
@@ -425,6 +427,12 @@ static NSMapTable *serverTable = nil;
 - (NSString *) identifier
 {
   return identifier;
+}
+
+// The random key of the login data in the cache, kept in the session cookie
+- (NSString *) sessionKey
+{
+  return sessionKey;
 }
 
 - (NSString *) assertion
@@ -488,8 +496,18 @@ static NSMapTable *serverTable = nil;
       lasso_identity_destroy (lasso_identity);
     }
 
+  // The login data must not be stored under the NameID: it is often the
+  // email address, and /connect would accept it as the password
+  ASSIGN (sessionKey, [SOGoSession generateKeyForLength: 64]);
+  if (![sessionKey length])
+    {
+      free (responseData);
+      [NSException raise: NSInternalInconsistencyException
+                  format: @"could not generate a SAML2 session key"];
+    }
+
   [[SOGoCache sharedCache] setSaml2LoginDumps: saml2Dump
-                                forIdentifier: identifier];
+                                forIdentifier: sessionKey];
   free (responseData);
 }
 

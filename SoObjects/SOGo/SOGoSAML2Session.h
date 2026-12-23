@@ -35,6 +35,7 @@
 
   NSString *login;
   NSString *identifier;
+  NSString *sessionKey;
   NSString *assertion;
   NSString *identity;
   NSString *session;
@@ -56,6 +57,7 @@
 
 - (NSString *) login;
 - (NSString *) identifier;
+- (NSString *) sessionKey;
 - (NSString *) assertion;
 - (NSString *) identity;
 - (NSString *) session;

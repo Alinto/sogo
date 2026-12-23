@@ -178,7 +178,7 @@
       application = [SoApplication application];
       auth = [application authenticatorInContext: context];
       authCookie = [auth cookieWithUsername: login
-                                andPassword: [newSession identifier]
+                                andPassword: [newSession sessionKey]
                                   inContext: context];
 
       // We prepare the XSRF protection cookie
