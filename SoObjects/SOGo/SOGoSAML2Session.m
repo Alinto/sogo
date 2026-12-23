@@ -26,6 +26,7 @@
 
 #import <NGObjWeb/WOApplication.h>
 #import <NGObjWeb/WOContext.h>
+#import <NGExtensions/NSObject+Logs.h>
 
 #import "SOGoCache.h"
 #import "SOGoSAML2Exceptions.h"
@@ -57,6 +58,48 @@
 }
 
 @end
+
+/* XML signatures leave comments out and read CDATA as text, so a user can
+   insert them into their own signed answer without breaking the signature
+   ("dwho<!---->2"), while Lasso splits or truncates the value ("dwho").
+   Refuse an assertion that holds any of these nodes. */
+static BOOL _xmlNodesHaveUnsafeContent (xmlNode *node)
+{
+  for (; node; node = node->next)
+    {
+      if (node->type == XML_COMMENT_NODE
+          || node->type == XML_CDATA_SECTION_NODE
+          || node->type == XML_PI_NODE
+          || node->type == XML_ENTITY_REF_NODE)
+        return YES;
+      if (node->type == XML_ELEMENT_NODE
+          && _xmlNodesHaveUnsafeContent (node->children))
+        return YES;
+    }
+
+  return NO;
+}
+
+/* The first value of the attribute, only when it is exactly one text node */
+static NSString *_attributeStringValue (LassoSaml2Attribute *attribute)
+{
+  LassoSaml2AttributeValue *value;
+  LassoMiscTextNode *textNode;
+
+  if (!attribute->AttributeValue)
+    return nil;
+
+  value = LASSO_SAML2_ATTRIBUTE_VALUE (attribute->AttributeValue->data);
+  if (!value || !value->any || value->any->next
+      || !LASSO_IS_MISC_TEXT_NODE (value->any->data))
+    return nil;
+
+  textNode = LASSO_MISC_TEXT_NODE (value->any->data);
+  if (!textNode->text_child || !textNode->content)
+    return nil;
+
+  return [NSString stringWithUTF8String: textNode->content];
+}
 
 @interface WOContext (SOGoSAML2Extension)
 
@@ -238,12 +281,10 @@ static NSMapTable *serverTable = nil;
 - (void) _updateDataFromLogin
 {
   GList *statementList, *attributeList;
-  LassoMiscTextNode *textNode;
   LassoNode *lassoNode;
   LassoSaml2Assertion *saml2Assertion;
   LassoSaml2Attribute *attribute;
   LassoSaml2AttributeStatement *statement;
-  LassoSaml2AttributeValue *value;
   LassoSaml2NameID *nameIdentifier;
   NSString *loginAttribue;
   SOGoSystemDefaults *sd;
@@ -272,14 +313,11 @@ static NSMapTable *serverTable = nil;
 
               if (loginAttribue && (strcmp (attribute->Name, [loginAttribue UTF8String]) == 0))
                 {
-                  value = LASSO_SAML2_ATTRIBUTE_VALUE (attribute->AttributeValue->data);
-                  textNode = value->any->data;
-
                   // If we got an @ sign in the value, it's most likely an email address
                   // so we'll ask SOGoUserManager about this
-                  login = [NSString stringWithUTF8String: textNode->content];
+                  login = _attributeStringValue (attribute);
 
-                  if ([login rangeOfString: @"@"].location != NSNotFound)
+                  if (login && [login rangeOfString: @"@"].location != NSNotFound)
                     {
                       login = [[SOGoUserManager sharedUserManager] getUIDForEmail: login];
                     }
@@ -291,16 +329,14 @@ static NSMapTable *serverTable = nil;
                   // We fallback on "standard" attributes such as "uid" and "mail"
                   if (strcmp (attribute->Name, "uid") == 0)
                     {
-                      value = LASSO_SAML2_ATTRIBUTE_VALUE (attribute->AttributeValue->data);
-                      textNode = value->any->data;
-                      login = [NSString stringWithUTF8String: textNode->content];
+                      login = _attributeStringValue (attribute);
                       [login retain];
                     }
                   else if (strcmp (attribute->Name, "mail") == 0)
                     {
-                      value = LASSO_SAML2_ATTRIBUTE_VALUE (attribute->AttributeValue->data);
-                      textNode = value->any->data;
-                      login = [[SOGoUserManager sharedUserManager] getUIDForEmail: [NSString stringWithUTF8String: textNode->content]];
+                      login = _attributeStringValue (attribute);
+                      if (login)
+                        login = [[SOGoUserManager sharedUserManager] getUIDForEmail: login];
                       [login retain];
                     }
                 }
@@ -459,6 +495,9 @@ static NSMapTable *serverTable = nil;
   LassoSession *lasso_session;
   NSString *nsDump;
   NSMutableDictionary *saml2Dump;
+  LassoNode *assertionNode;
+  xmlNode *originalNode;
+  BOOL unsafe;
 
   responseData = strdup ([authnResponse UTF8String]);
 
@@ -471,7 +510,33 @@ static NSMapTable *serverTable = nil;
   if (rc)
     [NSException raiseSAML2Exception: rc];
 
+  // Lasso keeps the XML of a signed assertion as it was received
+  assertionNode = lasso_login_get_assertion (lassoLogin);
+  originalNode = (assertionNode
+                  ? lasso_node_get_original_xmlnode (assertionNode)
+                  : NULL);
+  if (originalNode)
+    {
+      unsafe = _xmlNodesHaveUnsafeContent (originalNode);
+      if (unsafe)
+        {
+          free (responseData);
+          [NSException raise: NSInvalidArgumentException
+                      format: @"SAML2 assertion refused: it holds a comment, CDATA,"
+                       @" processing instruction or entity reference"];
+        }
+    }
+  else
+    [self warnWithFormat: @"SAML2 assertion not checked for comments: original XML not available"];
+
   [self _updateDataFromLogin];
+
+  if (![login length])
+    {
+      free (responseData);
+      [NSException raise: NSInvalidArgumentException
+                  format: @"SAML2 assertion refused: no usable login attribute"];
+    }
 
   saml2Dump = [NSMutableDictionary dictionary];
   [saml2Dump setObject: login forKey: @"login"];
