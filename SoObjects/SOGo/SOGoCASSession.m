@@ -37,6 +37,7 @@
 #import "NSString+Utilities.h"
 #import "SOGoCache.h"
 #import "SOGoObject.h"
+#import "SOGoSession.h"
 #import "SOGoSystemDefaults.h"
 
 #import "SOGoCASSession.h"
@@ -427,7 +428,12 @@
                                        ? @"proxyValidate"
                                        : @"serviceValidate")
                        andParameters: params];
-  identifier = [SOGoObject globallyUniqueObjectId];
+  // The identifier is the session secret kept in the cookie: it must be
+  // random, not a guessable object id
+  identifier = [SOGoSession generateKeyForLength: 64];
+  if (![identifier length])
+    [NSException raise: NSInternalInconsistencyException
+                format: @"could not generate a CAS session key"];
   [identifier retain];
   if (![pgt length])
     [self warnWithFormat: @"failure to obtain a PGT from the C.A.S. service"];
