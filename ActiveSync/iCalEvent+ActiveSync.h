@@ -33,6 +33,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #import <NGCards/iCalEvent.h>
 
+@class NSCalendarDate;
 @class NSString;
 @class WOContext;
 
@@ -44,6 +45,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - (void) changeParticipationStatus: (NSDictionary *) theValues
                          inContext: (WOContext *) context
                          component: (id) component;
+- (BOOL) removeOccurrenceOnDate: (NSCalendarDate *) theRecurrenceId;
+- (BOOL) applyOccurrenceCancellation: (iCalEvent *) theEvent
+                          fromSender: (NSString *) theSender;
 @end
 
 #endif
