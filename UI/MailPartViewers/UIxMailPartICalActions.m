@@ -18,6 +18,7 @@
  * Boston, MA 02111-1307, USA.
  */
 
+#import <Foundation/NSArray.h>
 #import <Foundation/NSCalendarDate.h>
 #import <Foundation/NSDictionary.h>
 #import <Foundation/NSValue.h>
@@ -37,6 +38,7 @@
 #import <Appointments/iCalEvent+SOGo.h>
 #import <Appointments/iCalEntityObject+SOGo.h>
 #import <Appointments/iCalPerson+SOGo.h>
+#import <Appointments/iCalRepeatableEntityObject+SOGo.h>
 #import <Appointments/SOGoAppointmentObject.h>
 #import <Appointments/SOGoAppointmentFolder.h>
 #import <Appointments/SOGoAppointmentFolders.h>
@@ -400,6 +402,68 @@
   return response;
 }
 
+//
+// Removes the occurrences with the RECURRENCE-IDs of theEvents from a stored
+// series and leaves the other occurrences alone. A stored exception is
+// dropped and the date is added to the exception dates of the series.
+//
+- (void) _deleteOccurrences: (NSArray *) theEvents
+            fromEventObject: (SOGoAppointmentObject *) eventObject
+{
+  NSCalendarDate *recurrenceId, *currentId;
+  NSEnumerator *events, *occurrences;
+  iCalEvent *master, *event, *current;
+  iCalCalendar *calendar;
+  BOOL changed;
+
+  if ([eventObject isNew])
+    return;
+
+  master = (iCalEvent *) [eventObject component: NO  secure: NO];
+  calendar = [master parent];
+  changed = NO;
+
+  events = [theEvents objectEnumerator];
+  while ((event = [events nextObject]))
+    {
+      recurrenceId = [event recurrenceId];
+      if (!recurrenceId || ![[event uid] isEqualToString: [master uid]])
+        continue;
+
+      occurrences = [[NSArray arrayWithArray: [calendar events]] objectEnumerator];
+      while ((current = [occurrences nextObject]))
+        {
+          currentId = [current recurrenceId];
+          if (currentId && [currentId compare: recurrenceId] == NSOrderedSame)
+            {
+              [[calendar children] removeObject: current];
+              changed = YES;
+            }
+        }
+
+      // Only add valid exception dates. The check is done on another copy of
+      // the event as it adjusts the recurrence rules to the timezone.
+      if (![master recurrenceId] &&
+          [(iCalEvent *) [eventObject component: NO  secure: NO] doesOccurOnDate: recurrenceId])
+        {
+          [master addToExceptionDates: recurrenceId];
+          changed = YES;
+        }
+    }
+
+  if (!changed)
+    return;
+
+  if ([[calendar events] count])
+    {
+      [[[calendar events] objectAtIndex: 0] setLastModified: [NSCalendarDate calendarDate]];
+      [eventObject saveCalendar: calendar];
+    }
+  else
+    // The user was only invited to this occurrence
+    [eventObject delete];
+}
+
 - (WOResponse *) deleteFromCalendarAction
 {
   iCalEvent *emailEvent;
@@ -410,7 +474,11 @@
   if (emailEvent)
     {
       eventObject = [self _eventObjectWithUID: [emailEvent uid]];
-      [eventObject delete];
+      if ([emailEvent recurrenceId])
+        [self _deleteOccurrences: [[emailEvent parent] events]
+                 fromEventObject: eventObject];
+      else
+        [eventObject delete];
       response = [self responseWith204];
     }
   else

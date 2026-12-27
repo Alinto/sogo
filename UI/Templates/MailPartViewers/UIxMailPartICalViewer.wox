@@ -204,7 +204,7 @@
              being removed or the event being deleted -->
         <var:if condition="inCalendar.method.uppercaseString" const:value="CANCEL">
           <p><var:string label:value="cancel_info_text" /></p>
-	  <var:if condition="isEventStoredInCalendar">
+	  <var:if condition="canDeleteEventFromCalendar">
             <md-button class="md-raised" type="button" ng-click="iCalendarAction('deleteFromCalendar')">
               <var:string label:value="Delete from calendar" />
             </md-button>

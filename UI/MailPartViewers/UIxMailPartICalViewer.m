@@ -48,6 +48,7 @@
 #import <SOGo/NSString+Utilities.h>
 #import <Appointments/iCalEntityObject+SOGo.h>
 #import <Appointments/iCalPerson+SOGo.h>
+#import <Appointments/iCalRepeatableEntityObject+SOGo.h>
 #import <Appointments/SOGoAppointmentFolder.h>
 #import <Appointments/SOGoAppointmentFolders.h>
 #import <Appointments/SOGoAppointmentObject.h>
@@ -322,6 +323,27 @@
     isInCalendar = ([self storedEventObject] != nil);
 
   return isInCalendar;
+}
+
+//
+// Unlike -isEventStoredInCalendar, this is also true for an occurrence that
+// is only part of a stored series and has no exception of its own.
+//
+- (BOOL) canDeleteEventFromCalendar
+{
+  NSCalendarDate *recurrenceId;
+  iCalEvent *event;
+
+  if ([self isEventStoredInCalendar])
+    return YES;
+
+  recurrenceId = [[self inEvent] recurrenceId];
+  if (!recurrenceId)
+    return NO;
+
+  event = (iCalEvent *) [[self storedEventObject] component: NO  secure: NO];
+
+  return [event doesOccurOnDate: recurrenceId];
 }
 
 - (iCalEvent *) storedEvent
