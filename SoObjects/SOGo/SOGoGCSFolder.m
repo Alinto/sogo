@@ -50,6 +50,7 @@
 #import "SOGoContentObject.h"
 #import "SOGoDomainDefaults.h"
 #import "SOGoSource.h"
+#import "SOGoSystemDefaults.h"
 #import "SOGoParentFolder.h"
 #import "SOGoPermissions.h"
 #import "SOGoUser.h"
@@ -1764,6 +1765,32 @@ static NSArray *childRecordFields = nil;
   return acls;
 }
 
+/* YES when the folder owner is in the active user's domain or in one of the
+   domains it can see (SOGoDomainsVisibility), or when either user has no
+   domain. The domain is c_domain: the configured domain of the user's source,
+   or the DomainFieldName value of an SQL source. */
+- (BOOL) _activeUserCanSeeOwner
+{
+  NSString *userDomain, *ownerDomain, *visibleDomain;
+  NSEnumerator *visibleDomains;
+
+  userDomain = [[context activeUser] domain];
+  ownerDomain = [[SOGoUser userWithLogin: [self ownerInContext: nil]
+                                   roles: nil] domain];
+  if (![userDomain isNotNull] || ![userDomain length]
+      || ![ownerDomain isNotNull] || ![ownerDomain length]
+      || [userDomain caseInsensitiveCompare: ownerDomain] == NSOrderedSame)
+    return YES;
+
+  visibleDomains = [[[SOGoSystemDefaults sharedSystemDefaults]
+                      visibleDomainsForDomain: userDomain] objectEnumerator];
+  while ((visibleDomain = [visibleDomains nextObject]))
+    if ([visibleDomain caseInsensitiveCompare: ownerDomain] == NSOrderedSame)
+      return YES;
+
+  return NO;
+}
+
 - (NSArray *) aclsForUser: (NSString *) uid
           forObjectAtPath: (NSArray *) objectPathArray
 {
@@ -1772,6 +1799,13 @@ static NSArray *childRecordFields = nil;
   SOGoDomainDefaults *dd;
 
   acls = [self _realAclsForUser: uid forObjectAtPath: objectPathArray];
+
+  // The "any authenticated user" row and the domain defaults below only apply
+  // to users who can see the owner: domains are isolated from each other.
+  if (![acls count] && ![uid isEqualToString: @"anonymous"]
+      && ![self _activeUserCanSeeOwner])
+    return acls;
+
   if (!([acls count] || [uid isEqualToString: @"anonymous"]))
     acls = [self _realAclsForUser: defaultUserID
                   forObjectAtPath: objectPathArray];
