@@ -93,6 +93,9 @@ _xmlCharsetForCharset (NSString *charset)
     { @"gbk", XML_CHAR_ENCODING_ERROR},          // unsupported, will trigger gb2312 -> utf8 conversion
     { @"gb18030", XML_CHAR_ENCODING_ERROR},      // unsupported, will trigger gb2312 -> utf8 conversion
     { @"big5", XML_CHAR_ENCODING_ERROR},         // unsupported, will trigger gb2312 -> utf8 conversion
+    { @"euc-kr", XML_CHAR_ENCODING_ERROR},       // unsupported, will trigger euc-kr -> utf8 conversion
+    { @"ks_c_5601-1987", XML_CHAR_ENCODING_ERROR}, // unsupported, will trigger cp949 -> utf8 conversion
+    { @"cp949", XML_CHAR_ENCODING_ERROR},        // unsupported, will trigger cp949 -> utf8 conversion
     { @"euc-jp", XML_CHAR_ENCODING_EUC_JP}};
   unsigned count;
   xmlCharEncoding encoding;
