@@ -62,3 +62,55 @@ describe('webdav sync', function() {
     .toBeGreaterThanOrEqual(0)
   })
 })
+
+describe('webdav sync of contacts', function() {
+  const webdav = new WebDAV(config.username, config.password)
+  const webdav_su = new WebDAV(config.superuser, config.superuser_password)
+  const resource = `/SOGo/dav/${config.username}/Contacts/test-webdavsync/`
+  const card = (uid) => `BEGIN:VCARD\r\nVERSION:3.0\r\nUID:${uid}\r\nN:${uid}\r\nFN:${uid}\r\nEND:VCARD\r\n`
+  const list = `BEGIN:VLIST\r\nVERSION:1.0\r\nUID:list.vlf\r\nFN:list\r\nCARD;FN=kept:kept.vcf\r\nEND:VLIST\r\n`
+
+  // Returns the changes since an old token, as { filename: is deleted }
+  const sync = async function(userAgent) {
+    const response = await webdav.syncCollectionRaw(resource, '1', [ 'getetag' ], { 'User-Agent': userAgent })
+    expect(response.status)
+    .withContext(`HTTP status code when performing sync-query as ${userAgent}`)
+    .toBe(207)
+    const { 'D:multistatus': { 'D:response': responses } } =
+      convert.xml2js(await response.text(), { compact: true, alwaysArray: [ 'D:response' ] })
+    return Object.fromEntries((responses || []).map(r => [
+      r['D:href']._text.replace(resource, ''),
+      !!r['D:status'] && r['D:status']._text === 'HTTP/1.1 404 Not Found'
+    ]))
+  }
+
+  beforeEach(async function() {
+    await webdav_su.deleteObject(resource)
+    await webdav.makeCollection(resource)
+    for (const uid of [ 'kept', 'deleted' ]) {
+      const response = await webdav.createVCard(resource, `${uid}.vcf`, card(uid))
+      expect(response.status)
+      .withContext(`HTTP status code when creating ${uid}.vcf`)
+      .toBe(201)
+    }
+    const response = await webdav.createVCard(resource, 'list.vlf', list)
+    expect(response.status)
+    .withContext(`HTTP status code when creating a list`)
+    .toBe(201)
+    await webdav.deleteObject(resource + 'deleted.vcf')
+  })
+
+  afterEach(async function() {
+    await webdav_su.deleteObject(resource)
+  })
+
+  it('reports deleted contacts', async function() {
+    expect(await sync('SOGo-Tests/1.0'))
+    .toEqual({ 'kept.vcf': false, 'list.vlf': false, 'deleted.vcf': true })
+  })
+
+  it('reports deleted contacts to Thunderbird, but no lists', async function() {
+    expect(await sync('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Thunderbird/140.6.0'))
+    .toEqual({ 'kept.vcf': false, 'deleted.vcf': true })
+  })
+})

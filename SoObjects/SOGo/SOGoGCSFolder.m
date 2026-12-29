@@ -1204,7 +1204,9 @@ static NSArray *childRecordFields = nil;
 
   // For Thunderbird, disable contact list
   // This will be removed when VCARD will be implemented
-  if ([[context request] isThunderbird] && [self isKindOfClass: NSClassFromString(@"SOGoContactGCSFolder")]) {
+  // Deleted records have no row in the quick table anymore: a condition on
+  // c_component would exclude all of them, not only the contact lists.
+  if (ignoreDeleted && [[context request] isThunderbird] && [self isKindOfClass: NSClassFromString(@"SOGoContactGCSFolder")]) {
     vlistExclusionQualifier = [EOQualifier qualifierWithQualifierFormat: @"c_component != 'vlist'"];
     qualifier = [[[EOAndQualifier alloc] initWithQualifiers:
                                                 vlistExclusionQualifier,

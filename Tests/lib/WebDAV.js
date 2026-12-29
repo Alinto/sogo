@@ -330,7 +330,7 @@ class WebDAV {
   }
 
   // https://datatracker.ietf.org/doc/html/rfc6578#section-3.2
-  syncCollectionRaw(resource, token = '', properties) {
+  syncCollectionRaw(resource, token = '', properties, headers = {}) {
     const formattedProperties = properties.map((p) => {
       return { [`${DAVNamespaceShorthandMap[DAVNamespace.DAV]}:${p}`]: '' }
     });
@@ -358,7 +358,8 @@ class WebDAV {
     return fetch(this.serverUrl + resource, {
       headers: {
         'Content-Type': 'application/xml; charset="utf-8"',
-        ...this.headers
+        ...this.headers,
+        ...headers
       },
       method: 'REPORT',
       body: xmlBody
