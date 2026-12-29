@@ -287,7 +287,9 @@ static BOOL _wbxmlReadInt (const unsigned char *b, NSUInteger len, NSUInteger *i
 //   to:"foo" OR cc:"foo" OR from:"foo" OR subject:"foo" OR "foo" OR "foo"
 //
 // We split it into groups separated by AND. Each group is a list of terms
-// (field prefixes are ignored) that are OR'ed together.
+// (field prefixes are ignored) that are OR'ed together. iOS puts everything
+// the user typed in one pair of quotes, so a term can hold several words,
+// see -_qualifierForTerm:fields:.
 //
 - (NSArray *) _termGroupsFromFindQuery: (NSString *) theQuery
 {
@@ -363,13 +365,47 @@ static BOOL _wbxmlReadInt (const unsigned char *b, NSUInteger len, NSUInteger *i
   return groups;
 }
 
+//
+// Every word of the term must be found, in any order and in any of the fields.
+//
+- (EOQualifier *) _qualifierForTerm: (NSString *) theTerm
+                             fields: (NSArray *) theFields
+{
+  NSMutableArray *wordQualifiers, *fieldQualifiers;
+  NSArray *words;
+  NSString *word;
+  int i, j;
+
+  words = [theTerm componentsSeparatedByCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  wordQualifiers = [NSMutableArray array];
+
+  for (i = 0; i < [words count]; i++)
+    {
+      word = [words objectAtIndex: i];
+      if (![word length])
+        continue;
+
+      fieldQualifiers = [NSMutableArray array];
+      for (j = 0; j < [theFields count]; j++)
+        [fieldQualifiers addObject: [EOQualifier qualifierWithQualifierFormat:
+                                                   [NSString stringWithFormat: @"(%@ doesContain: %%@)", [theFields objectAtIndex: j]], word]];
+
+      [wordQualifiers addObject: [[[EOOrQualifier alloc] initWithQualifierArray: fieldQualifiers] autorelease]];
+    }
+
+  if (![wordQualifiers count])
+    return nil;
+
+  return [[[EOAndQualifier alloc] initWithQualifierArray: wordQualifiers] autorelease];
+}
+
 - (EOQualifier *) _qualifierForTermGroups: (NSArray *) theGroups
 {
   NSMutableArray *andQualifiers, *orQualifiers;
+  EOQualifier *termQualifier;
   NSArray *fields;
-  NSString *term;
   BOOL searchInBody;
-  int i, j, k;
+  int i, j;
 
   searchInBody = [[SOGoSystemDefaults sharedSystemDefaults] easSearchInBody];
 
@@ -390,10 +426,9 @@ static BOOL _wbxmlReadInt (const unsigned char *b, NSUInteger len, NSUInteger *i
 
       for (j = 0; j < [terms count]; j++)
         {
-          term = [terms objectAtIndex: j];
-          for (k = 0; k < [fields count]; k++)
-            [orQualifiers addObject: [EOQualifier qualifierWithQualifierFormat:
-                                                    [NSString stringWithFormat: @"(%@ doesContain: %%@)", [fields objectAtIndex: k]], term]];
+          termQualifier = [self _qualifierForTerm: [terms objectAtIndex: j]  fields: fields];
+          if (termQualifier)
+            [orQualifiers addObject: termQualifier];
         }
 
       if ([orQualifiers count])
