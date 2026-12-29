@@ -1048,6 +1048,58 @@ static NSString *_replaceMatches (NSRegularExpression *regex, NSString *string, 
   return nil;
 }
 
+/*
+  Block every inline event handler: an attribute whose name starts with "on"
+  (onloadstart, ontoggle, onbegin, ...), but only inside a tag, after a
+  space, quote or slash, so words in plain text ("description=",
+  "?onboarding=1") are left alone. A tag runs to its '>', skipping quoted
+  values (<img alt=">" onerror=...>). Each tag is handled on its own, so
+  all the handlers of a tag are blocked in one pass.
+*/
+static NSString *_blockEventHandlers (NSString *string)
+{
+  static NSRegularExpression *tagRegex = nil, *handlerRegex = nil;
+  NSMutableString *result;
+  NSArray *tags;
+  NSTextCheckingResult *tag;
+  NSString *tagString;
+  NSUInteger count, position;
+
+  if (!tagRegex)
+    {
+      tagRegex = [[NSRegularExpression alloc] initWithPattern: @"<(?:[^<>\"']++|\"[^\"]*+\"|'[^']*+')++"
+                                                      options: 0
+                                                        error: NULL];
+      handlerRegex = [[NSRegularExpression alloc]
+                       initWithPattern: @"([\\s\"'/])on[a-z]+[\\s\\u200B&#x09;&#x0A;&#x0D;\\r\\n\\t]*="
+                               options: NSRegularExpressionCaseInsensitive
+                                 error: NULL];
+    }
+
+  tags = [tagRegex matchesInString: string options: 0
+                             range: NSMakeRange (0, [string length])];
+  if (![tags count])
+    return string;
+
+  result = [NSMutableString stringWithCapacity: [string length]];
+  position = 0;
+  for (count = 0; count < [tags count]; count++)
+    {
+      tag = [tags objectAtIndex: count];
+      tagString = [string substringWithRange: [tag range]];
+      if ([handlerRegex numberOfMatchesInString: tagString options: 0
+                                          range: NSMakeRange (0, [tagString length])])
+        tagString = _replaceMatches (handlerRegex, tagString, @"$1data-blocked=");
+      [result appendString: [string substringWithRange:
+                                      NSMakeRange (position, [tag range].location - position)]];
+      [result appendString: tagString];
+      position = NSMaxRange ([tag range]);
+    }
+  [result appendString: [string substringFromIndex: position]];
+
+  return result;
+}
+
 static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngular)
 {
   static NSString *ws = @"[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*";
@@ -1070,6 +1122,12 @@ static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngula
   else
     [s replaceOccurrencesOfString: @"@import" withString: @"@im****"
                           options: NSCaseInsensitiveSearch range: NSMakeRange(0, [s length])];
+
+  // Block any inline event handler; simpler than the regular rule (no tag
+  // context), so it may also hit plain words, but it cannot take long
+  replaced = _replaceOrNil (s, @"\\bon[a-z]+[\\s\\u200B]*=", @"data-blocked=");
+  if (replaced)
+    [s setString: replaced];
 
   if (stripAngular)
     {
@@ -1205,15 +1263,11 @@ static NSString *_failSafeHTMLInjectionFilter (NSString *value, BOOL stripAngula
       newResult = _replaceMatches (regex, result, @"</for*");
       result = [NSString stringWithString: newResult];
 
-      // Remove ANY inline event handler (on...=) in one rule instead of an
-      // incomplete allow list. This also covers obfuscation by whitespace
-      // before the '=' ("onerror =") and handler names that were not listed
-      // before (onfocus, onbegin, onanimationstart, ...). With onfocus gone,
-      // a lone "autofocus" has no handler left to trigger.
-      regex = [NSRegularExpression regularExpressionWithPattern:@"\\bon(click|error|focus|load|mouseover|animationstart)[\\s\\u200B&#x09;&#x0A;&#x0D;\\r\\n\\t]*="
-                                  options: NSRegularExpressionCaseInsensitive error:&error];
-      newResult = _replaceMatches (regex, result, @"data-blocked=");
-      result = [NSString stringWithString: newResult];
+      // Remove ANY inline event handler (on...=) inside a tag, whatever its
+      // name. This also covers obfuscation by whitespace before the '='
+      // ("onerror ="). With onfocus gone, a lone "autofocus" has no handler
+      // left to trigger.
+      result = [NSString stringWithString: _blockEventHandlers (result)];
       
       // Remove @import css (in style tags)
       importRegex = [NSRegularExpression regularExpressionWithPattern:@"(<[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*s[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*t[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*y[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*l[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*e.*)([\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*@[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*i[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*m[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*p[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*o[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*r[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*t)(.*<[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*\\/[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*s[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*t[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*y[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*l[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*e[\\s\\u200B&#x09;&#x0A;&#x0D;\\\\0]*>)" 

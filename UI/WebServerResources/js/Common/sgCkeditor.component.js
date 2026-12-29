@@ -256,6 +256,14 @@
             classes: true,
             styles: true
           }
+        ],
+        // Never keep an inline event handler (onerror, onloadstart, ...),
+        // such as one coming from a mail being replied to or forwarded
+        disallow: [
+          {
+            name: /.*/,
+            attributes: [ { key: /^on/i, value: true } ]
+          }
         ]
       };
       config.fontFamily = {
@@ -279,8 +287,10 @@
         }
       };
 
+      // No preview: it would render the raw HTML of the block, including any
+      // script, as CKEditor does not sanitize it
       config.htmlEmbed = {
-        showPreviews: true
+        showPreviews: false
       };
       config.mediaEmbed = {
         providers: []
