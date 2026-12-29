@@ -159,6 +159,9 @@ extern NSString *SOGoPasswordRecoverySecondaryEmail;
 - (void) setMailDisplayFullEmail: (BOOL) newValue;
 - (BOOL) mailDisplayFullEmail;
 
+- (void) setMailShowQuickActions: (BOOL) newValue;
+- (BOOL) mailShowQuickActions;
+
 - (void) setMailDisplayRemoteInlineImages: (NSString *) newValue;
 - (NSString *) mailDisplayRemoteInlineImages;
 
