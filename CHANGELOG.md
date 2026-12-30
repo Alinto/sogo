@@ -2,6 +2,66 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [5.12.15](https://github.com/Alinto/sogo/compare/SOGo-5.12.14...SOGo-5.12.15) (2026-12-30)
+
+
+### Bug Fixes
+
+* **acl:** check ownership for remove-users acl query ([d879d0b](https://github.com/Alinto/sogo/commit/d879d0bec7830cd9f7132a790ba7417927f1598c))
+* **acl:** keep the anyone and default roles inside the owner's domains ([1a93518](https://github.com/Alinto/sogo/commit/1a935181cfd48918ba028fb16006c4332439de46))
+* **api:** never use request text as a log format ([9fb9696](https://github.com/Alinto/sogo/commit/9fb9696729943c1c17a4e0e9f2c0de477184c14a))
+* **caldav:** validate calendar-query values and never fetch unfiltered on a bad qualifier ([56c90fb](https://github.com/Alinto/sogo/commit/56c90fbf4f730289ae1adba586759d1355e63d60))
+* **calendar:** check all changes before sending any ([8a2147f](https://github.com/Alinto/sogo/commit/8a2147fb4c391fdb34f484bde3f7764a9cd18d50))
+* **calendar:** only fetch web calendars over HTTP and HTTPS ([cdf7f06](https://github.com/Alinto/sogo/commit/cdf7f061780ff39ce17097ea31d9566ac0ff02d5))
+* **calendar:** only update or delete the attendee's copy of the same event ([0e4d792](https://github.com/Alinto/sogo/commit/0e4d792bd19ae0ada712b6b07ada72e598f5a512))
+* **calendar:** send every organizer change to the attendees ([3ff2be2](https://github.com/Alinto/sogo/commit/3ff2be29f80c43c66079f4f9201e310913a15429))
+* **cas:** use a random session identifier ([9cb1f0e](https://github.com/Alinto/sogo/commit/9cb1f0ebbaf578f82aa23c910670ca420a37395b))
+* **contacts:** bound the length of a contact search ([9159b6e](https://github.com/Alinto/sogo/commit/9159b6eb67283b17656ef67f76297c9f653977ae))
+* **core:** accept an empty result in the HTML injection filter (gnustep-base 1.31) ([c3ac46e](https://github.com/Alinto/sogo/commit/c3ac46e2efa764ea330972408d07f93451f396f8))
+* **core:** ask the authentication source when a password does not match the cached hash ([8c4e572](https://github.com/Alinto/sogo/commit/8c4e572d1f504cf921e8c32b54150dd705583aae))
+* **core:** do not register the direct action handler, which skipped authentication ([930d0cc](https://github.com/Alinto/sogo/commit/930d0cc8c1a808d6b279c3d55545cf379554d1e6))
+* **core:** escape folder name and path in SQL rename query ([88a761b](https://github.com/Alinto/sogo/commit/88a761b212bb3c1a519d83a876fb6f57c4b1b4f6))
+* **core:** keep filtering HTML injection when a regular expression stops on its limit ([ab78dd8](https://github.com/Alinto/sogo/commit/ab78dd81b027af5d9bac27d1f6c5544f8c728b16))
+* **core:** never crash on a session cookie with an empty key, and keep session cache keys apart ([a54b3e3](https://github.com/Alinto/sogo/commit/a54b3e3545cdaa2e38196bbdbff69f33a03a965a))
+* **core:** pass session ids and admin keys to SQL as quoted values ([b56bce2](https://github.com/Alinto/sogo/commit/b56bce2d2d84a4dbac7839cc074508322f7f5f1c))
+* **dav:** only the owner reads the whole ACL of a folder ([1ee0f1c](https://github.com/Alinto/sogo/commit/1ee0f1c1a7a3b3c0af6960aeb27119322cea643f))
+* **eas:** answer a status instead of aborting when a mail add cannot be stored ([8177fa6](https://github.com/Alinto/sogo/commit/8177fa6ce06c9ea7cad186ae1c59bcf3e33c2cf3))
+* **eas:** bound the ApplicationData depth ([6680d0b](https://github.com/Alinto/sogo/commit/6680d0b84292477fcc2569dd8a51de38ed0dcc1b))
+* **eas:** only pass IMAP UIDs as mail ids to move and delete ([9dd69d4](https://github.com/Alinto/sogo/commit/9dd69d4a7148dcd9946453bae0d96e70f4b58a09))
+* **eas:** refuse empty folder names and control characters in FolderCreate/FolderUpdate ([9746a3e](https://github.com/Alinto/sogo/commit/9746a3ee7dde3160ebb65ba6c56bd311a6c3b248))
+* **eas:** refuse out-of-range WBXML entity codes before decoding ([ea70b7f](https://github.com/Alinto/sogo/commit/ea70b7f808a99b580429a368164f62bebc85e558))
+* **eas:** validate the ResolveRecipients availability window ([9f842af](https://github.com/Alinto/sogo/commit/9f842af9ab656052832edc0dc2932386855ba6ea))
+* **log:** escape the user name in the password recovery and connectName logs ([dba6b5e](https://github.com/Alinto/sogo/commit/dba6b5eb8adfc10ca2499f822404b915f61557a9))
+* **log:** prevent logging control character ([2c5ab94](https://github.com/Alinto/sogo/commit/2c5ab94fbdc92461d43d5fe74b199fd26957d7be))
+* **mail:** allocate one selector per requested DAV property ([ba1e5ec](https://github.com/Alinto/sogo/commit/ba1e5ec1a585fc662a990df16463af3ce06ce2da))
+* **mail:** block every event handler in reply and forward content ([a3b820a](https://github.com/Alinto/sogo/commit/a3b820a95fea6b2bbc900d82839f024c38a5c449))
+* **mail:** bound RTF parsing and ignore empty TNEF body properties ([0a25cad](https://github.com/Alinto/sogo/commit/0a25cad63636c876bde6b6154b5091053730912d))
+* **mail:** can search on external account ([153e296](https://github.com/Alinto/sogo/commit/153e2966bbfb4ba75f303416d13d0cadf17d961e))
+* **mail:** correctly show the number of unread mail when switching folders ([ddf494d](https://github.com/Alinto/sogo/commit/ddf494d8e60c0fdd013807576b1e0d7a58a259ce))
+* **mail:** decode encoded header words in one pass ([1371d35](https://github.com/Alinto/sogo/commit/1371d358c3bf040604790dabaa8a833062f2234c))
+* **mail:** do not read an empty TNEF sequence property ([4bbf324](https://github.com/Alinto/sogo/commit/4bbf3242fcec28703a0d3fa30729ef3decc80ae2))
+* **mail:** pass search values as qualifier arguments ([83e5364](https://github.com/Alinto/sogo/commit/83e5364becffd0f5924dde2a2ca7f4e5d151d6d5))
+* **mail:** refuse a folder key holding CR, LF or NUL before any IMAP access ([1fad60a](https://github.com/Alinto/sogo/commit/1fad60adda8841bfb36c4a52b59cba56ea17b88c))
+* **mail:** several fix on html parsing ([47760ee](https://github.com/Alinto/sogo/commit/47760ee4dce9ebcdb1eefaa43ad40ff8f5f91537))
+* **mail:** show the organizer warning in light orange ([56be22e](https://github.com/Alinto/sogo/commit/56be22ef1ff394ff929a02603ed51c82ac66eef8))
+* **mail:** size the plain-text to HTML buffer for every line break ([5822ec1](https://github.com/Alinto/sogo/commit/5822ec1fe60f16bb4f350b68473397b185d8b507))
+* **mail:** warn when an invitation update or cancellation is not sent by the organizer ([5476d04](https://github.com/Alinto/sogo/commit/5476d0469524a6cc121cb25e95829eb7b0c54bc9))
+* **mail:** write the mailbox name as text in virtual search results ([6380c92](https://github.com/Alinto/sogo/commit/6380c92fa8021e4e195c18ff3c1f31a7e582a914))
+* **openid:** keep the session working when the access token is refreshed ([3e80992](https://github.com/Alinto/sogo/commit/3e8099267bd6c1a76841f6d9a66191f85e0cc1bd))
+* **openid:** pass the session token to SQL as a quoted value ([73d61cf](https://github.com/Alinto/sogo/commit/73d61cf802ac325862b5ec88c294183ba0d970b6))
+* **openid:** tie the user session in cache to the token and uid ([8fa25b4](https://github.com/Alinto/sogo/commit/8fa25b41383f0f5be8c742becd067862d85f9321))
+* **openid:** verify the TLS certificate of the OpenID provider ([9fd3b61](https://github.com/Alinto/sogo/commit/9fd3b617db77cad937ecfdbe2892887fce2d0858))
+* **pwd:** add a unpredicatble nonce to the token for mail password recovery ([e642029](https://github.com/Alinto/sogo/commit/e6420293a66b619746995ce15b6169ea52fae42e))
+* **saml:** refuse comments and CDATA in the assertion ([e440b0d](https://github.com/Alinto/sogo/commit/e440b0d148c358945a0c213119fa8cd9155f3b31))
+* **saml:** store the login data under a random key, not the NameID ([19f20e6](https://github.com/Alinto/sogo/commit/19f20e670dfaba3aea657051321899cfa52cc502))
+* **sql:** pass object names, paths and uids as quoted values ([e35123d](https://github.com/Alinto/sogo/commit/e35123d8c00dc460a46ba195fbaba1549243de44))
+* **tests:** set CLASS:PUBLIC on RRULE scheduling spec events ([a31e1d9](https://github.com/Alinto/sogo/commit/a31e1d94753c041b081e972cb720c466215ee1f3))
+
+
+### Localization
+
+* **all:** add new string ([e41ae31](https://github.com/Alinto/sogo/commit/e41ae3100ae769e62bfa391bbaaa993ea6f23d99))
+
 ## [5.12.14](https://github.com/Alinto/sogo/compare/SOGo-5.12.13...SOGo-5.12.14) (2026-11-23)
 
 
