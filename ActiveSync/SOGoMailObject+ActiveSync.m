@@ -29,6 +29,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 #include "SOGoMailObject+ActiveSync.h"
 
+#import <Foundation/NSByteOrder.h>
 #import <Foundation/NSCalendarDate.h>
 #import <Foundation/NSDictionary.h>
 #import <Foundation/NSException.h>
@@ -171,32 +172,26 @@ struct GlobalObjectId {
 
 - (NSData *) _computeGlobalObjectIdFromEvent: (iCalEvent *) event
 {
-  NSData *binPrefix, *globalObjectId, *uidAsASCII;
-  NSString *prefix, *uid;
+  NSData *binPrefix, *globalObjectId, *uidData;
+  NSString *prefix;
   struct GlobalObjectId *newGlobalId;
-  const char *bytes;
+  static const uint8_t dataPrefix[] = { 'v', 'C', 'a', 'l', '-', 'U', 'i', 'd', 1, 0, 0, 0 };
+  NSUInteger dataSize;
 
-  uid = [event uid];
-  uidAsASCII = [uid dataUsingEncoding: NSASCIIStringEncoding];
-  newGlobalId = (struct GlobalObjectId*)calloc(sizeof(uint8_t), sizeof(struct GlobalObjectId) + 0x0c + [uidAsASCII length]);
-
+  uidData = [[event uid] dataUsingEncoding: NSUTF8StringEncoding];
+  // MS-ASEMAIL 3.1.4.7 counts the trailing NUL when extracting a vCal UID.
+  dataSize = sizeof(dataPrefix) + [uidData length] + 1;
+  newGlobalId = calloc(1, sizeof(*newGlobalId) + dataSize);
   prefix = @"040000008200e00074c5b7101a82e008";
-
-  // dataPrefix is "vCal-Uid %x01 %x00 %x00 %x00"
-  uint8_t dataPrefix[] = { 0x76, 0x43, 0x61, 0x6c, 0x2d, 0x55, 0x69, 0x64, 0x01, 0x00, 0x00, 0x00 };
-
   binPrefix = [prefix convertHexStringToBytes];
   [binPrefix getBytes: &newGlobalId->ByteArrayID];
   [self _setInstanceDate: newGlobalId
                 fromDate: [event recurrenceId]];
-  bytes = [uidAsASCII bytes];
+  newGlobalId->Size = NSSwapHostIntToLittle(dataSize);
+  memcpy(newGlobalId->Data, dataPrefix, sizeof(dataPrefix));
+  [uidData getBytes: newGlobalId->Data + sizeof(dataPrefix)];
 
-  // 0x0c is the size of our dataPrefix
-  newGlobalId->Size = 0x0c + [uidAsASCII length];
-  memcpy(newGlobalId->Data, dataPrefix, 0x0c);
-  memcpy(newGlobalId->Data + 0x0c, bytes, newGlobalId->Size - 0x0c);
-
-  globalObjectId = [[NSData alloc] initWithBytes: newGlobalId  length: 40 + newGlobalId->Size*sizeof(uint8_t)];
+  globalObjectId = [[NSData alloc] initWithBytes: newGlobalId  length: sizeof(*newGlobalId) + dataSize];
   free(newGlobalId);
   return [globalObjectId autorelease];
 }
@@ -207,25 +202,22 @@ struct GlobalObjectId {
 //
 - (NSString *) _uidFromGlobalObjectId: (NSData *) objectId
 {
-  NSString *uid;
+  struct GlobalObjectId header;
+  const uint8_t *payload;
+  NSUInteger dataSize;
 
-  struct GlobalObjectId *newGlobalId;
-  NSUInteger length;
-  uint8_t *bytes;
-
-  length = [objectId length];
-  uid = nil;
-
-  bytes = malloc(length*sizeof(uint8_t));
-  [objectId getBytes: bytes  length: length];
-
-  newGlobalId = (struct GlobalObjectId *)bytes;
-
-  // We must take the offset (dataPrefix) into account
-  uid = [[NSString alloc] initWithBytes: newGlobalId->Data+12  length: newGlobalId->Size-12 encoding: NSASCIIStringEncoding];
-  free(bytes);
-
-  return AUTORELEASE(uid);
+  if ([objectId length] < sizeof(header))
+    return nil;
+  [objectId getBytes: &header length: sizeof(header)];
+  dataSize = NSSwapLittleIntToHost(header.Size);
+  if (dataSize < 12 || dataSize > [objectId length] - sizeof(header))
+    return nil;
+  payload = (const uint8_t *)[objectId bytes] + sizeof(header);
+  // Older SOGo versions omitted the terminator.
+  if (dataSize > 12 && payload[dataSize-1] == 0)
+    dataSize--;
+  return [[[NSString alloc] initWithBytes: payload + 12 length: dataSize - 12
+                                  encoding: NSUTF8StringEncoding] autorelease];
 }
 
 //
