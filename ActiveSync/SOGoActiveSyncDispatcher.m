@@ -1580,7 +1580,7 @@ void handle_eas_terminate(int signum)
         {
           aFetch = [fetchRequests objectAtIndex: i];
           fileReference = [[[(id)[aFetch getElementsByTagName: @"FileReference"] lastObject] textValue] stringByUnescapingURL];
-          collectionId = [[(id)[theDocumentElement getElementsByTagName: @"CollectionId"] lastObject] textValue];
+          collectionId = [[(id)[aFetch getElementsByTagName: @"CollectionId"] lastObject] textValue];
           serverId = nil;
 
           // We might not have a CollectionId in our request if the ItemOperation (Fetch) is for getting
@@ -1590,7 +1590,7 @@ void handle_eas_terminate(int signum)
               NSString *longId;
               NSRange r;
 
-              longId = [[(id)[theDocumentElement getElementsByTagName: @"LongId"] lastObject] textValue];
+              longId = [[(id)[aFetch getElementsByTagName: @"LongId"] lastObject] textValue];
               r = [longId rangeOfString: @"+"  options: NSBackwardsSearch];
               collectionId = [longId substringToIndex: r.location];
               serverId = [longId substringFromIndex: r.location+1];
