@@ -30,6 +30,7 @@ Tentative = "Tentativo";
 "Update status in calendar" = "Actualizar estado en calendario";
 "delegated from" = "delegado de ";
 reply_info_no_attendee = "Recibiu unha resposta a un convite de evento mais o remitente non aparece como un participante.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Esta é a resposta a un convite de evento feito por Vde.";
 "to" = "para";
 "Untitled" = "Sen título";

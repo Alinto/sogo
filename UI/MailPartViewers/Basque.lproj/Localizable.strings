@@ -30,6 +30,7 @@ Tentative = "Behin-behineko";
 "Update status in calendar" = "Egoera egunerartu egutegian";
 "delegated from" = "Beste honek zure esku utzia";
 reply_info_no_attendee = "Ekitaldi planifikazio bati erantzuna jaso duzu baina erantzunaren bidaltzailea ez da parte-hartzailea.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Zuk egindako gonbidapen bati erantzuna da hau.";
 "to" = "nori";
 "Untitled" = "Izenburu-gabea";

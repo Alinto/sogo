@@ -30,6 +30,7 @@ Tentative = "Ansicr";
 "Update status in calendar" = "Diweddaru statws yn y calendr";
 "delegated from" = "dirprwywyd gan";
 reply_info_no_attendee = "Rydych wedi cael ymateb i ddigwyddiad ond nid yw'r anfonwr yn gyfranogwr.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Dyma ymateb i wahoddiad i ddigwyddiad a wnaed gennych chi.";
 "to" = "at";
 "Untitled" = "Di-deitl";

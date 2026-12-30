@@ -30,6 +30,7 @@ Tentative = "未確定";
 "Update status in calendar" = "カレンダーの状態を更新";
 "delegated from" = "次から削除";
 reply_info_no_attendee = "予定しているイベントへの返信を受信しましたが、その送信者は参加者ではありません。";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "これはイベントの招待への返信です。";
 "to" = "to";
 "Untitled" = "タイトルなし";

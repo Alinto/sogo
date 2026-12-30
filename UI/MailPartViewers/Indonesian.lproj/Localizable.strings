@@ -30,6 +30,7 @@ Tentative = "Tentatif";
 "Update status in calendar" = "Status pembaharuan di kalender";
 "delegated from" = "Dilimpahkan dari";
 reply_info_no_attendee = "Anda menerima balasan pada acara penjadwalan namun pengirim balasan bukan peserta.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Ini adalah balasan untuk undangan acara yang anda lakukan.";
 "to" = "Kepada";
 "Untitled" = "Belum Berjudul";

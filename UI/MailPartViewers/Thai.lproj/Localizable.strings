@@ -30,6 +30,7 @@ Tentative = "ไม่สามารถแปลได้";
 "Update status in calendar" = "อัปเดตสถานะในปฏิทิน";
 "delegated from" = "มอบหมายโดย";
 reply_info_no_attendee = "คุณได้รับการตอบกลับเกี่ยวกับกิจกรรมการจัดตารางแต่ผู้ส่งการตอบกลับไม่ใช่ผู้เข้าร่วม";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "นี่คือการตอบกลับเชิญเข้าร่วมกิจกรรมที่คุณทำ";
 "to" = "ถึง";
 "Untitled" = "ไม่มีชื่อ";

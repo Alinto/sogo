@@ -30,6 +30,7 @@ Tentative = "مؤقت";
 "Update status in calendar" = "تحديث الحالة فى التقويم";
 "delegated from" = "مفوض من ";
 reply_info_no_attendee = "تلقيت ردا على الحدث المسجل لكن الراسل ليس مشاركا.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "هذا هو الرد على دعوة الحدث التي قمت بها.";
 "to" = "إلى :";
 "Untitled" = "بدون عنوان";

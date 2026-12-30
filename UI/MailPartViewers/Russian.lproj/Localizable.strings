@@ -30,6 +30,7 @@ Tentative = "предварительно согласиться";
 "Update status in calendar" = "Обновить статус в календаре";
 "delegated from" = "делегированные от";
 reply_info_no_attendee = "Вы получили ответ на запланированное мероприятие, но отправителя сообщения нет среди приглашенных.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Это ответ на Ваше приглашение на мероприятие.";
 "to" = "к";
 "Untitled" = "Без названия";

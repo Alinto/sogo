@@ -30,6 +30,7 @@ Tentative = "Не е сигурно";
 "Update status in calendar" = "Освежи го статусот во календарот";
 "delegated from" = "делегирано од";
 reply_info_no_attendee = "Вие добивте одговор на закажан настан но испраќачот на одговорот не е учесник.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Ова е одговор на покана за настан креиран од вас.";
 "to" = "до";
 "Untitled" = "Без наслов";

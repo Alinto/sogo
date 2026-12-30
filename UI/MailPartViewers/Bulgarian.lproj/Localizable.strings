@@ -30,6 +30,7 @@ Tentative = "Опит";
 "Update status in calendar" = "Обновяване на статус в календар";
 "delegated from" = "упълномощен от";
 reply_info_no_attendee = "Можете получите отговор за събитие от графика въпреки, че подателят на отговора не е участник.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Това е в отговор на покана за събитие, направено от Вас.";
 "to" = "до";
 "Untitled" = "Без заглавие";

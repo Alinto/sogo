@@ -30,6 +30,7 @@ Tentative = "Foreløpig";
 "Update status in calendar" = "Oppdater status i kalenderen";
 "delegated from" = "delegert fra";
 reply_info_no_attendee = "Du mottok et svar til en planlagt hendelse, men avsenderen er ikke en deltaker.";
+sender_not_organizer_warning = "Advarsel: Denne meldingen ble ikke sendt av arrangøren av denne hendelsen. Kontroller den før du godtar hendelsen eller sletter den.";
 reply_info = "Dette er et svar på en invitasjon sendt av deg.";
 "to" = "til";
 "Untitled" = "Uten emne";

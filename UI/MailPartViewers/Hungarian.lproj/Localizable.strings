@@ -30,6 +30,7 @@ Tentative = "Bizonytalan";
 "Update status in calendar" = "Állapot frissítése a naptárban";
 "delegated from" = "Jogok átruházója:";
 reply_info_no_attendee = "Ön választ kapott egy találkozóra, a feladó azonban nem résztvevő.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Ez egy válasz az ön által kiküldött meghívásra.";
 "to" = "-";
 "Untitled" = "Névtelen";

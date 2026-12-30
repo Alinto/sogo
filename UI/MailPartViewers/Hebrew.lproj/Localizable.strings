@@ -30,6 +30,7 @@ Tentative = "זמני";
 "Update status in calendar" = "עדכון סטטוס בלוח השנה";
 "delegated from" = "הואצל מ";
 reply_info_no_attendee = "התקבלה תגובה על קביעת אירוע אך שולח התגובה אינו משתתף.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "זו תגובה להזמנה לאירוע שנוצרה על ידכם.";
 "to" = "עבור";
 "Untitled" = "ללא כותרת";

@@ -30,6 +30,7 @@ Tentative = "待定";
 "Update status in calendar" = "在日历中更新状态";
 "delegated from" = "委派自";
 reply_info_no_attendee = "你收到关于安排事件的答复, 但是答复不是发自参与者。";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "这事你邀请信的答复。";
 "to" = "到";
 "Untitled" = "没有标题";

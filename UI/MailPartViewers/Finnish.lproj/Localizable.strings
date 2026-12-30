@@ -30,6 +30,7 @@ Tentative = "Alustava";
 "Update status in calendar" = "Päivitä tila kalenterissa";
 "delegated from" = "valtuuttaja";
 reply_info_no_attendee = "Olet saanut vastauksen kalenteritapahtumaan, mutta vastaaja ei ole osallistuja.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Tämä on vastaus tapahtumakutsuusi.";
 "to" = "to";
 "Untitled" = "Nimetön";

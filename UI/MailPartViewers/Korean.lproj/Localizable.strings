@@ -30,6 +30,7 @@ Tentative = "미정";
 "Update status in calendar" = "캘린더에서 상태 업데이트";
 "delegated from" = "위임됨";
 reply_info_no_attendee = "일정 이벤트에 대한 회신을 받았지만 회신 보낸 사람은 참가자가 아닙니다.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "이것은 귀하가 보낸 이벤트 초대에 대한 회신입니다.";
 "to" = "받는 사람";
 "Untitled" = "제목 없음";

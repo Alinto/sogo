@@ -30,6 +30,7 @@ Tentative = "алдын ала келісу";
 "Update status in calendar" = "Күнтізбедегі мәртебені жаңарту";
 "delegated from" = "-дан жүктелгендер";
 reply_info_no_attendee = "Сіз жоспарланған іс-шараға жауап алдыңыз, бірақ хатты жіберуші шақырылғандар арасында жоқ.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Бұл сіздің іс-шараға шақыруыңызға жауап.";
 "to" = "-ға";
 "Untitled" = "Атауы жоқ";

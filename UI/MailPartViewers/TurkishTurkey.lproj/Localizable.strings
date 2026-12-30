@@ -30,6 +30,7 @@ Tentative = "Geçici";
 "Update status in calendar" = "Takvimdeki durumu güncelle";
 "delegated from" = "temsilci atayan";
 reply_info_no_attendee = "Bir randevu için yanıt aldınız fakat yanıtı gönderen kişi katılımcı değil.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Yapmış olduğunuz etkinlik davetinin yanıtı.";
 "to" = "alıcı";
 "Untitled" = "Başlıksız";

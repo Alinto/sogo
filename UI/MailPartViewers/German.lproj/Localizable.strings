@@ -30,6 +30,7 @@ Tentative = "Vorläufig";
 "Update status in calendar" = "Kalender Status aktualisieren";
 "delegated from" = "delegiert von";
 reply_info_no_attendee = "Sie haben eine Antwort auf eine Termineinladung von einem Nicht-Teilnehmer erhalten.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Dies ist eine Antwort auf eine Termineinladung von Ihnen.";
 "to" = "an";
 "Untitled" = "Ohne Titel";

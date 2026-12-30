@@ -30,6 +30,7 @@ Tentative = "Nezávazně";
 "Update status in calendar" = "Aktualizovat status v kalendáři";
 "delegated from" = "delegováno od";
 reply_info_no_attendee = "Obdrželi jste odpověď k plánované události, ale odesílatel se události neúčastní.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Toto je odpověď na pozvánku k událost, kterou jste vytvořili vy.";
 "to" = "komu";
 "Untitled" = "Bez názvu";

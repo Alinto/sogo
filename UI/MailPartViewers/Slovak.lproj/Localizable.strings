@@ -30,6 +30,7 @@ Tentative = "Nerozhodný";
 "Update status in calendar" = "Aktualizovať stav v kalendári";
 "delegated from" = "delegované od";
 reply_info_no_attendee = "Dostali ste odpoveď o dohadovaní stretnutia, ale odosielateľ tejto správy nie je účastník.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Toto je odpoveď na vašu pozvánku na udalosť.";
 "to" = "pre";
 "Untitled" = "Bez mena";

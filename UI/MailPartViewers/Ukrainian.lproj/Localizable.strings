@@ -30,6 +30,7 @@ Tentative = "попередьно погодитись";
 "Update status in calendar" = "Поновити статус в календарі";
 "delegated from" = "делеговано від";
 reply_info_no_attendee = "Ви отримали відповідь на запланований захід, але відправник повідомлення відсутній серед запрошених.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Це відповідь на Ваше запрошення взяти участь у заході.";
 "to" = "до";
 "Untitled" = "Без назви";

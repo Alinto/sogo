@@ -30,6 +30,7 @@ Tentative = "Uvjetno";
 "Update status in calendar" = "Ažuriraj status u kalendaru";
 "delegated from" = "Delegirano od";
 reply_info_no_attendee = "Dobili ste odgovor na raspoređeni događaj, ali pošiljatelj odgovora nije sudionik.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "To je odgovor na poziv događaja napravljeno sa Vaše strane.";
 "to" = "za";
 "Untitled" = "Neimenovano";

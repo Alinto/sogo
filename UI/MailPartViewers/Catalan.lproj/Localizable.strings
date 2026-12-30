@@ -30,6 +30,7 @@ Tentative = "Provisional";
 "Update status in calendar" = "Actualitza l’estat al calendari";
 "delegated from" = "delegat per";
 reply_info_no_attendee = "Heu rebut una resposta a una invitació a un esdeveniment, però el remitent de la resposta no hi figura com a participant.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Aquesta és una resposta a una invitació a un esdeveniment que heu enviat.";
 "to" = "a";
 "Untitled" = "Sense títol";

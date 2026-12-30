@@ -30,6 +30,7 @@ Tentative = "Preliminarus";
 "Update status in calendar" = "Atnaujinti būseną kalendoriuje";
 "delegated from" = "priskirtas nuo";
 reply_info_no_attendee = "Jūs gavote atsakymą pagal suplanuotą įvykį, bet siuntėjas nėra įvykio dalyvis";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Šis atsakymas į susitikimo kvietimą yra jūsų baigtas.";
 "to" = "į";
 "Untitled" = "Be pavadinimo";

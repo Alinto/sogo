@@ -30,6 +30,7 @@ Tentative = "Preliminär";
 "Update status in calendar" = "Uppdatera status i kalendern";
 "delegated from" = "delegerad från";
 reply_info_no_attendee = "Du har fått ett svar till en planerad händelse som avsändaren inte är inbjuden till.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Du har fått ett svar till en händelse inbjuden av dig.";
 "to" = "till";
 "Untitled" = "Ingen rubrik";

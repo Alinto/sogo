@@ -30,6 +30,7 @@ Tentative = "Varbūtējs";
 "Update status in calendar" = "Atjaunināt kalendāra statusu";
 "delegated from" = "deleģēts no";
 reply_info_no_attendee = "Jūs saņēmāt atbildi uz plānoto notikumu, bet atbildes sūtītājs nav dalībnieks.";
+sender_not_organizer_warning = "Warning: this message was not sent by the organizer of this event. Check it before accepting it or deleting the event.";
 reply_info = "Šī ir atbilde uz uzaicinājumu piedalīties pasākumā.";
 "to" = "kam";
 "Untitled" = "Nenosaukts";
