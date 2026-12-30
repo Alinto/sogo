@@ -287,10 +287,11 @@
         }
       };
 
-      // No preview: it would render the raw HTML of the block, including any
-      // script, as CKEditor does not sanitize it
+      // The preview is needed for signatures, which are wrapped in such a
+      // block (SOGoForceRawHtmlSignature). CKEditor does not sanitize it.
       config.htmlEmbed = {
-        showPreviews: false
+        showPreviews: true,
+        sanitizeHtml: sanitizePreview
       };
       config.mediaEmbed = {
         providers: []
@@ -441,6 +442,59 @@
       
     }
     
+    /**
+     * Sanitize the preview of an HTML embed block: only known elements,
+     * attributes and URL schemes are kept. The content of the message itself
+     * is not modified. The HTML is parsed in an inert document: nothing is
+     * run or loaded before it has been sanitized.
+     */
+    function sanitizePreview(html) {
+      var dropped = /^(script|style|iframe|frame|frameset|object|embed|applet|svg|math|template|noscript|noembed|noframes|xmp|plaintext|listing|textarea|select|title|audio|video|base|link|meta)$/;
+      var elements = /^(a|abbr|address|article|b|bdi|bdo|big|blockquote|br|caption|center|cite|code|col|colgroup|dd|del|dfn|div|dl|dt|em|figcaption|figure|font|footer|h[1-6]|header|hr|i|img|ins|kbd|li|main|mark|nav|ol|p|pre|q|s|samp|section|small|span|strike|strong|sub|sup|table|tbody|td|tfoot|th|thead|tr|tt|u|ul|var|wbr)$/;
+      var attributes = /^(align|alt|bgcolor|border|cellpadding|cellspacing|class|color|colspan|dir|face|height|hspace|lang|nowrap|rowspan|size|start|style|title|type|valign|vspace|width)$/;
+      var schemes = {
+        href: /^(https?|mailto|tel):/i,
+        src: /^(https?|cid):|^data:image\//i,
+        background: /^(https?|cid):|^data:image\//i
+      };
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var comments = doc.createTreeWalker(doc.body, NodeFilter.SHOW_COMMENT);
+      var nodes = [];
+      var clean;
+
+      while (comments.nextNode())
+        nodes.push(comments.currentNode);
+      nodes.forEach(function (comment) { comment.remove(); });
+
+      Array.from(doc.body.querySelectorAll('*')).forEach(function (element) {
+        var name = element.localName;
+        if (dropped.test(name)) {
+          element.remove();
+          return;
+        }
+        if (!elements.test(name)) {
+          // Unknown element (ex: <o:p>): only keep its content
+          element.replaceWith.apply(element, Array.from(element.childNodes));
+          return;
+        }
+        Array.from(element.attributes).forEach(function (attribute) {
+          var key = attribute.name, value;
+          if (schemes.hasOwnProperty(key)) {
+            // Browsers ignore control characters and spaces in the scheme
+            value = attribute.value.replace(/[\u0000-\u0020]/g, '');
+            if (schemes[key].test(value) || !/^[^\/?#]*:/.test(value))
+              return;
+          }
+          else if (attributes.test(key))
+            return;
+          element.removeAttribute(key);
+        });
+      });
+
+      clean = doc.body.innerHTML;
+      return { html: clean, hasChanged: clean !== html };
+    }
+
     function inlineImageDimensions(html) {
       return html.replace(/<img\b[^>]*>/gi, function (tag) {
         var style = (tag.match(/style="([^"]*)"/i) || [])[1];
