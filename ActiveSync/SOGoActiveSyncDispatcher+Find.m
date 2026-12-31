@@ -67,6 +67,8 @@
 #define EMAIL_IMPORTANCE   0x12
 #define EMAIL_SUBJECT      0x14
 #define EMAIL_READ         0x15
+#define EMAIL_TO           0x16
+#define EMAIL_CC           0x17
 #define EMAIL_FROM         0x18
 
 #define ITEMOPERATIONS_STORE 0x07
@@ -494,18 +496,27 @@ static BOOL _wbxmlReadInt (const unsigned char *b, NSUInteger len, NSUInteger *i
   return ([names count] ? [names componentsJoinedByString: @";"] : nil);
 }
 
-- (NSString *) _fromStringFromAddresses: (NSArray *) theAddresses
+// Same format as in Sync: "name" <address>, separated by commas
+- (NSString *) _addressStringFromAddresses: (NSArray *) theAddresses
 {
   NGImap4EnvelopeAddress *address;
-  NSString *name;
+  NSMutableArray *addresses;
+  NSString *name, *email;
+  int i;
 
-  if (![theAddresses count])
-    return nil;
+  addresses = [NSMutableArray array];
+  for (i = 0; i < [theAddresses count]; i++)
+    {
+      address = [theAddresses objectAtIndex: i];
+      email = [address baseEMail];
+      if (![email length])
+        continue;
 
-  address = [theAddresses objectAtIndex: 0];
-  name = [address personalName];
+      name = [address personalName];
+      [addresses addObject: [NSString stringWithFormat: @"\"%@\" <%@>", ([name length] ? name : email), email]];
+    }
 
-  return [NSString stringWithFormat: @"\"%@\" <%@>", ([name length] ? name : [address baseEMail]), [address baseEMail]];
+  return ([addresses count] ? [addresses componentsJoinedByString: @", "] : nil);
 }
 
 - (void) _appendFindResult: (NSDictionary *) theCandidate
@@ -532,7 +543,11 @@ static BOOL _wbxmlReadInt (const unsigned char *b, NSUInteger len, NSUInteger *i
   _wbxmlElement (w, PAGE_EMAIL, EMAIL_IMPORTANCE, @"1");
   _wbxmlElement (w, PAGE_EMAIL, EMAIL_READ, ([mailObject read] ? @"1" : @"0"));
   _wbxmlElement (w, PAGE_FIND, FIND_HASATTACHMENTS, ([mailObject hasAttachment] ? @"1" : @"0"));
-  _wbxmlElement (w, PAGE_EMAIL, EMAIL_FROM, [self _fromStringFromAddresses: [envelope from]]);
+  _wbxmlElement (w, PAGE_EMAIL, EMAIL_FROM, [self _addressStringFromAddresses: [envelope from]]);
+  // MS-ASCMD only lists the display names of the recipients, but iOS shows no
+  // recipients in an opened result when it only has the names.
+  _wbxmlElement (w, PAGE_EMAIL, EMAIL_TO, [self _addressStringFromAddresses: [envelope to]]);
+  _wbxmlElement (w, PAGE_EMAIL, EMAIL_CC, [self _addressStringFromAddresses: [envelope cc]]);
   _wbxmlClose (w); // Properties
 
   _wbxmlClose (w); // Result
