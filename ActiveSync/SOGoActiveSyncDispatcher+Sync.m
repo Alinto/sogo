@@ -1960,12 +1960,16 @@ FIXME
       if (realCollectionId)
         nameInCache = [NSString stringWithFormat: @"folder%@", realCollectionId];
 
-      if (folderType == ActiveSyncMailFolder && nameInCache &&
-          [[imapFolderGUIDS objectForKey: nameInCache] isEqualToString: nameInCache] &&
-          [self _isNonSelectableMailFolder: realCollectionId])
+      // The same goes for ids without a mail/, vevent/, vtodo/ or vcard/ prefix, which
+      // FolderSync never hands out: iOS sometimes sends an initial Sync for its internal
+      // "All Mailboxes" folder (kDAMailAccountAllMailboxesFolderID).
+      if ((folderType == ActiveSyncGenericFolder && [collectionId length]) ||
+          (folderType == ActiveSyncMailFolder && nameInCache &&
+           [[imapFolderGUIDS objectForKey: nameInCache] isEqualToString: nameInCache] &&
+           [self _isNonSelectableMailFolder: realCollectionId]))
         {
           if (debugOn)
-            [self logWithFormat: @"EAS - processSyncCollection: %@ can't be opened, answering as an empty folder", realCollectionId];
+            [self logWithFormat: @"EAS - processSyncCollection: %@ can't be opened, answering as an empty folder", collectionId];
 
           // We only ever hand out SyncKey -1 for these folders. Any other key dates from
           // when the folder could be opened: ask for a complete resync (Status 3) so that
@@ -1975,7 +1979,7 @@ FIXME
           [theBuffer appendString: @"<Collection>"];
           [theBuffer appendString: @"<Class>Email</Class>"];
           [theBuffer appendFormat: @"<SyncKey>%@</SyncKey>", (knownKey ? @"-1" : @"0")];
-          [theBuffer appendFormat: @"<CollectionId>%@</CollectionId>", collectionId];
+          [theBuffer appendFormat: @"<CollectionId>%@</CollectionId>", [collectionId activeSyncRepresentationInContext: context]];
           [theBuffer appendFormat: @"<Status>%d</Status>", (knownKey ? 1 : 3)];
           [theBuffer appendString: @"</Collection>"];
 
