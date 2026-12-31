@@ -1154,7 +1154,7 @@ if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded'
   }, true);
 })();
 
-/* lg-loginpolish: login card a bit darker than the page, SOGo name under the logo, logo readable in Light.
+/* lg-loginpolish: login card a bit darker than the page, SOGo wordmark under the logo, logo readable in Light.
    Own id (not pdb-) so the Light colour converter leaves these colours alone. */
 (function(){
   if(window.PDB_THEME==='original') return;
@@ -1166,16 +1166,36 @@ if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded'
     /* Light: card and right half a shade darker than the page background */
     'html.pdb-light body #loginContent{background:linear-gradient(155deg,rgba(255,255,255,.28),rgba(255,255,255,0) 55%),rgba(168,181,205,.62)!important;border-color:rgba(60,80,120,.22)!important;border-top-color:rgba(255,255,255,.7)!important}',
     'html.pdb-light body #loginContent .sg-login, html.pdb-light body #loginContent .sg-login.md-bg{background:rgba(70,92,135,.16)!important;border-left-color:rgba(60,80,120,.20)!important}',
-    /* SOGo name under the logo */
     L+' .sg-logo{display:flex;flex-direction:column;align-items:center}',
-    L+' .sg-logo::after{content:"SOGo";display:block;margin:-6px 0 10px;font-size:15px;font-weight:700;letter-spacing:.32em;text-indent:.32em;text-transform:uppercase;color:rgba(235,240,250,.78)}',
-    'html.pdb-light body #loginContent .sg-logo::after{color:rgba(30,48,86,.78)}',
+    /* the SOGo wordmark (logo from sogo.nu, embedded so no external request is made) under the logo */
+    L+' .sg-logo::after{content:"";display:block;width:96px;height:52px;margin:-4px auto 12px;background:url(data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%2274.5%2054.5%20642.8%20355.0%22%3E%3Cpath%20fill%3D%22%2350BD37%22%20d%3D%22M643.711%2C144.938C633.849%2C144.938%20626.847%2C137.721%20626.847%2C128.035C626.847%2C118.341%20633.849%2C111.123%20643.711%2C111.123C653.65%2C111.123%20660.652%2C118.341%20660.652%2C128.035C660.652%2C137.721%20653.65%2C144.938%20643.711%2C144.938ZM643.681%2C94.5835C624.154%2C94.5835%20610.288%2C108.861%20610.288%2C128.035C610.288%2C147.2%20624.154%2C161.478%20643.681%2C161.478C663.335%2C161.478%20677.202%2C147.2%20677.202%2C128.035C677.202%2C108.861%20663.335%2C94.5835%20643.681%2C94.5835ZM643.652%2C178.811C614.019%2C178.811%20592.965%2C157.13%20592.965%2C128.035C592.965%2C98.9315%20614.019%2C77.2602%20643.652%2C77.2602C673.48%2C77.2602%20694.525%2C98.9315%20694.525%2C128.035C694.525%2C157.13%20673.48%2C178.811%20643.652%2C178.811ZM643.613%2C58.4876C603.032%2C58.4876%20574.212%2C88.1791%20574.212%2C128.035C574.212%2C167.882%20603.032%2C197.564%20643.613%2C197.564C684.458%2C197.564%20713.288%2C167.882%20713.288%2C128.035C713.288%2C88.1791%20684.458%2C58.4876%20643.613%2C58.4876ZM157.492%2C182.836L136.653%2C177.871C117.684%2C173.513%20108.048%2C168.538%20108.048%2C154.858C108.048%2C139.307%20123.903%2C133.079%20138.21%2C133.079C152.752%2C133.079%20163.377%2C140.345%20169.635%2C151.656C169.654%2C151.704%20169.684%2C151.753%20169.723%2C151.812C169.85%2C152.057%20169.997%2C152.292%20170.124%2C152.537L170.154%2C152.517C172.122%2C155.494%20175.432%2C157.482%20178.997%2C157.482C185.068%2C157.482%20189.465%2C153.095%20189.465%2C147.024C189.465%2C144.703%20188.966%2C142.245%20187.879%2C140.394C177.205%2C122.248%20159.607%2C114.424%20139.454%2C114.424C112.093%2C114.424%2085.6524%2C128.104%2085.6524%2C158.266C85.6524%2C185.95%20113.023%2C194.038%20122.972%2C196.516L142.871%2C201.187C158.109%2C204.918%20170.546%2C209.903%20170.546%2C224.504C170.546%2C241.298%20153.134%2C248.77%20136.34%2C248.77C119.241%2C248.77%20106.579%2C240.025%2097.8541%2C227.118L97.8443%2C227.118C95.9054%2C224.288%2092.899%2C222.3%2089.2169%2C222.3C83.2826%2C222.3%2078.5037%2C227.177%2078.7191%2C233.102C78.8171%2C235.52%2079.6201%2C237.567%2080.854%2C239.32C94.5246%2C259.777%20114.296%2C267.425%20136.34%2C267.425C164.641%2C267.425%20192.942%2C254.362%20192.942%2C222.643C192.942%2C202.127%20177.704%2C187.507%20157.492%2C182.836ZM296.617%2C248.682C263.038%2C248.682%20241.886%2C223.495%20241.886%2C190.846C241.886%2C158.187%20263.038%2C133%20296.617%2C133C330.52%2C133%20351.662%2C158.187%20351.662%2C190.846C351.662%2C223.495%20330.52%2C248.682%20296.617%2C248.682ZM296.617%2C114.345C251.531%2C114.345%20219.499%2C146.994%20219.499%2C190.846C219.499%2C234.688%20251.531%2C267.337%20296.617%2C267.337C342.016%2C267.337%20374.048%2C234.688%20374.048%2C190.846C374.048%2C146.994%20342.016%2C114.345%20296.617%2C114.345ZM514.985%2C232.818C514.221%2C233.552%20513.448%2C234.277%20512.606%2C234.972C511.509%2C235.981%20510.236%2C237.068%20508.786%2C238.155C500.032%2C244.491%20488.976%2C248.163%20476.049%2C248.163C442.46%2C248.163%20421.318%2C222.976%20421.318%2C190.327C421.318%2C157.668%20442.46%2C132.481%20476.049%2C132.481C509.942%2C132.481%20531.084%2C157.668%20531.084%2C190.327C531.084%2C207.376%20525.316%2C222.369%20514.985%2C232.818ZM464.797%2C315.733C467.304%2C315.733%20469.899%2C315.566%20472.592%2C315.233C477.567%2C314.607%20482.101%2C314.332%20486.204%2C314.332C505.281%2C314.44%20514.995%2C319.983%20520.851%2C326.387C526.697%2C332.831%20528.95%2C341.566%20528.94%2C348.989C528.95%2C352.544%20528.391%2C355.726%20527.774%2C357.636C524.856%2C366.488%20518.961%2C372.511%20509.932%2C377.045C500.972%2C381.491%20489.015%2C383.763%20476.51%2C383.743C472.034%2C383.743%20467.481%2C383.459%20462.986%2C382.921C454.486%2C381.941%20443.244%2C378.289%20435.096%2C371.923C430.993%2C368.751%20427.614%2C364.99%20425.235%2C360.534C422.875%2C356.059%20421.406%2C350.869%20421.396%2C344.23L421.396%2C343.495C421.651%2C331.254%20427.272%2C323.126%20433.431%2C317.221C436.477%2C314.342%20439.611%2C312.198%20441.892%2C310.836C442.255%2C310.621%20442.597%2C310.425%20442.911%2C310.249C448.953%2C313.823%20456.454%2C315.762%20464.797%2C315.733ZM476.049%2C113.826C430.964%2C113.826%20398.922%2C146.475%20398.922%2C190.327C398.922%2C219.96%20413.562%2C244.461%20436.976%2C257.241C436.663%2C257.554%20436.359%2C257.877%20436.066%2C258.2C430.014%2C264.83%20426.919%2C273.32%20426.909%2C281.909C426.9%2C285.698%20427.526%2C289.586%20428.868%2C293.307C425.832%2C295.246%20422.209%2C297.9%20418.497%2C301.386C409.547%2C309.72%20399.921%2C323.733%20399.637%2C343.123C399.627%2C343.573%20399.627%2C343.946%20399.627%2C344.23C399.617%2C354.218%20401.987%2C363.227%20406.031%2C370.778C412.113%2C382.147%20421.582%2C390.059%20431.355%2C395.338C441.187%2C400.626%20451.44%2C403.436%20460.381%2C404.533C465.708%2C405.17%20471.114%2C405.512%20476.51%2C405.512C491.532%2C405.493%20506.514%2C402.957%20519.549%2C396.572C532.524%2C390.285%20543.678%2C379.464%20548.496%2C364.285C549.926%2C359.771%20550.689%2C354.649%20550.709%2C348.989C550.689%2C337.492%20547.389%2C323.449%20537.058%2C311.855C526.727%2C300.221%20509.638%2C292.455%20486.204%2C292.563C481.112%2C292.563%20475.687%2C292.916%20469.919%2C293.63C468.058%2C293.856%20466.354%2C293.963%20464.797%2C293.963C457.619%2C293.915%20454.016%2C291.927%20451.871%2C289.899C449.756%2C287.833%20448.698%2C285.101%20448.669%2C281.909C448.659%2C278.657%20449.942%2C275.24%20452.106%2C272.909C454.319%2C270.598%20457.071%2C269.031%20461.869%2C268.972C462.3%2C268.972%20462.761%2C268.982%20463.231%2C269.021C466.306%2C269.237%20469.292%2C269.345%20472.191%2C269.345C496.173%2C269.393%20514.212%2C261.961%20526.482%2C251.737C538.791%2C241.514%20545.294%2C229.077%20548.369%2C219.255L548.329%2C219.245C551.669%2C210.422%20553.48%2C200.688%20553.48%2C190.327C553.48%2C146.475%20521.448%2C113.826%20476.049%2C113.826Z%22%2F%3E%3C%2Fsvg%3E) center/contain no-repeat}',
     /* Light: logo (light-blue letters, e.g. the @) gets more contrast */
     'html.pdb-light body #loginContent .sg-logo img{filter:saturate(1.25) brightness(.78) contrast(1.12) drop-shadow(0 0 1px rgba(20,40,90,.55))}',
     /* Light: page background a shade darker on the login page; the gradient stays (overlay below all content) */
-    "html.pdb-light body:has(#loginContent)::after{content:'';position:fixed;inset:0;background:rgba(10,20,40,.075);pointer-events:none;z-index:-1}"
+    "html.pdb-light body:has(#loginContent)::after{content:'';position:fixed;inset:0;background:rgba(10,20,40,.075);pointer-events:none;z-index:-1}",
+    /* SOGo version under the wordmark (text taken from SOGo's own About box) */
+    L+' .sg-logo > *{order:0}', L+' .sg-logo::after{order:1}',
+    L+' .lg-version{order:2;margin:-8px 0 8px;font-size:11px;line-height:14px;letter-spacing:.06em;color:rgba(235,240,250,.55);text-align:center}',
+    'html.pdb-light body #loginContent .lg-version{color:rgba(30,48,86,.55)}',
+    /* phones: compact card that only takes the height of its content, centred on the page */
+    '@media (max-width:599px){'+
+      'html body [ui-view=login] > md-content{justify-content:center!important;padding:12px 0!important;box-sizing:border-box}'+
+      L+'{flex:0 0 auto!important;margin:0 12px!important;min-height:0!important}'+
+      L+' .sg-logo{margin:14px auto 0!important}'+
+      L+' .sg-logo > div.md-padding{padding:4px 16px 0!important}'+
+      L+' .sg-logo img{max-height:13vh!important;margin:0 auto!important}'+
+      L+' .sg-logo::after{margin:-2px auto 4px!important}'+
+      L+' .lg-version{margin:-4px 0 4px!important}'+
+      L+' .sg-login, '+L+' .sg-login.md-bg{flex:0 0 auto!important;flex-grow:0!important;padding-bottom:14px!important;border-left:0!important}'+
+      L+' .sg-login-content{margin:0 auto!important}'+
+    '}'
   ].join('\n');
-  function add(){ if(document.getElementById('lg-loginpolish')) return; var s=document.createElement('style'); s.id='lg-loginpolish'; s.textContent=css; (document.head||document.documentElement).appendChild(s); }
+  function version(){
+    var logo=document.querySelector('#loginContent .sg-logo'); if(!logo||logo.querySelector('.lg-version')) return;
+    var t=document.getElementById('aboutBox.html'); var m=t && /Version\s+([0-9][0-9.]*)/.exec(t.textContent||t.innerHTML||'');
+    if(!m) return; var v=document.createElement('div'); v.className='lg-version'; v.textContent='v'+m[1]; logo.appendChild(v);
+  }
+  function add(){ version(); if(document.getElementById('lg-loginpolish')) return; var s=document.createElement('style'); s.id='lg-loginpolish'; s.textContent=css; (document.head||document.documentElement).appendChild(s); }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', add); else add();
 })();
 
@@ -1188,3 +1208,37 @@ html body [ui-view=calendars] .calendarView.monthView md-grid-tile.dayOfAnotherM
 html body [ui-view=calendars] .calendarView.monthView md-grid-tile.dayOfAnotherMonth .sg-calendar-tile-header,html body [ui-view=calendars] .calendarView.monthView md-grid-tile.dayOfAnotherMonth .sg-calendar-tile-header > span:not(.md-accent){color:#7d8696 !important}
 `;function add(){if(window.PDB_THEME==='original')return;if(document.getElementById('pdb-monthdays'))return;var s=document.createElement('style');s.id='pdb-monthdays';s.textContent=css;(document.body||document.documentElement).appendChild(s);}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',add);}else{add();}})();
+
+/* lg-loginicons: align the login field icons (user, key, language) with their field boxes.
+   Measured in the browser at load and on resize: same x for all icons, each icon vertically
+   centred on its input / select box (not on the floating label). Inline styles only. */
+(function(){
+  if(window.PDB_THEME==='original') return;
+  function px(n){ return Math.round(n*10)/10+'px'; }
+  function align(){
+    var form=document.querySelector('#loginContent form[name=loginForm]'); if(!form) return;
+    var x=null;
+    var rows=form.querySelectorAll('md-input-container.md-icon-left');
+    for(var i=0;i<rows.length;i++){
+      var c=rows[i], ic=c.querySelector(':scope > md-icon:not(#password-visibility-icon)'), inp=c.querySelector('.md-input');
+      if(!ic||!inp||!inp.offsetHeight) continue;
+      ic.style.setProperty('margin-top','0','important');
+      ic.style.setProperty('top', px(inp.offsetTop + (inp.offsetHeight-ic.offsetHeight)/2), 'important');
+      if(x===null) x=ic.getBoundingClientRect().left;
+    }
+    var gl=form.querySelectorAll('div[layout=row] > md-icon');
+    for(var j=0;j<gl.length;j++){
+      var g=gl[j], row=g.parentNode, box=row.querySelector('.md-select-value, .md-input'); if(!box||!box.offsetHeight) continue;
+      g.style.setProperty('align-self','flex-start','important');
+      g.style.setProperty('margin-bottom','0','important');
+      g.style.setProperty('margin-top','0','important');
+      if(x!==null){ g.style.setProperty('margin-left','0','important'); g.style.setProperty('margin-left', px(x - g.getBoundingClientRect().left), 'important'); }
+      var rb=box.getBoundingClientRect(), gb=g.getBoundingClientRect();
+      g.style.setProperty('margin-top', px(rb.top - gb.top + (rb.height-gb.height)/2), 'important');
+    }
+  }
+  function soon(){ setTimeout(align,0); setTimeout(align,300); setTimeout(align,1200); }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', soon); else soon();
+  window.addEventListener('load', soon);
+  window.addEventListener('resize', function(){ clearTimeout(window.__lgLiT); window.__lgLiT=setTimeout(align,120); });
+})();
