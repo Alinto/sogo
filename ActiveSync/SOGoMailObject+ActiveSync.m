@@ -65,10 +65,15 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #import <NGMail/NGMimeMessage.h>
 #import <NGMail/NGMimeMessageGenerator.h>
 
+#import <NGCards/iCalPerson.h>
+#import <NGExtensions/NSObject+Logs.h>
 #import <SOGo/SOGoUserDefaults.h>
 #import <SOGo/SOGoUserFolder.h>
 #import <SOGo/NSArray+Utilities.h>
 
+#import <Appointments/SOGoAppointmentFolder.h>
+#import <Appointments/SOGoAppointmentObject.h>
+#include "iCalEvent+ActiveSync.h"
 #include "iCalTimeZone+ActiveSync.h"
 #include "NSData+ActiveSync.h"
 #include "NSDate+ActiveSync.h"
@@ -906,6 +911,73 @@ struct GlobalObjectId {
 }
 
 //
+// Returns the event with the given UID of the user's personal calendar, or nil.
+//
+- (SOGoAppointmentObject *) _storedEventObjectForUID: (NSString *) uid
+{
+  SOGoAppointmentFolder *folder;
+  SOGoAppointmentObject *eventObject;
+  NSString *name;
+
+  folder = [[context activeUser] personalCalendarFolderInContext: context];
+  if (!folder || ![uid length])
+    return nil;
+
+  name = [folder resourceNameForEventUID: uid];
+  if (![name length])
+    return nil;
+
+  eventObject = [folder lookupName: name  inContext: context  acquire: NO];
+  if (!eventObject || [eventObject isKindOfClass: [NSException class]])
+    return nil;
+
+  return eventObject;
+}
+
+//
+// Like the Exchange calendar attendant: when the organizer cancels single
+// occurrences of a series, they are removed from the user's calendar. The
+// checks are done in -applyOccurrenceCancellation:fromSender:. The event is
+// saved without sending any notification.
+//
+- (void) _removeCancelledOccurrencesWithCalendar: (iCalCalendar *) mailCalendar
+{
+  SOGoAppointmentObject *eventObject;
+  iCalEvent *master, *mailEvent;
+  NSEnumerator *e;
+  NSString *from;
+  BOOL changed;
+
+  mailEvent = [[mailCalendar events] lastObject];
+  if (![mailEvent recurrenceId])
+    return;
+
+  eventObject = [self _storedEventObjectForUID: [mailEvent uid]];
+  if (!eventObject)
+    return;
+
+  master = (iCalEvent *) [eventObject component: NO  secure: NO];
+  if (!master || [master userIsOrganizer: [context activeUser]])
+    return;
+
+  from = [[[[self envelope] from] lastObject] baseEMail];
+  changed = NO;
+  e = [[mailCalendar events] objectEnumerator];
+  while ((mailEvent = [e nextObject]))
+    if ([master applyOccurrenceCancellation: mailEvent  fromSender: from])
+      changed = YES;
+
+  if (changed)
+    {
+      [master setLastModified: [NSCalendarDate calendarDate]];
+      [eventObject saveCalendar: [master parent]];
+      [eventObject flush];
+
+      [self logWithFormat: @"EAS - Removed cancelled occurrence(s) of event %@", [master uid]];
+    }
+}
+
+//
 //
 //
 - (NSString *) activeSyncRepresentationInContext: (WOContext *) _context
@@ -1010,6 +1082,18 @@ struct GlobalObjectId {
 
       event = [[calendar events] lastObject];
       method = [[event parent] method];
+
+      // Like the Exchange calendar attendant: occurrences cancelled by the
+      // organizer are removed from the calendar right away. A problem with it
+      // must never prevent the mail itself from being synced.
+      if ([[method uppercaseString] isEqualToString: @"CANCEL"])
+        {
+          NS_DURING
+            [self _removeCancelledOccurrencesWithCalendar: calendar];
+          NS_HANDLER
+            [self errorWithFormat: @"EAS - Could not apply cancellation of event %@: %@", [event uid], localException];
+          NS_ENDHANDLER
+        }
 
       // If we are the organizer, let's pick the attendee based on the From address
       if ([event userIsOrganizer: [context activeUser]])

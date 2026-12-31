@@ -268,7 +268,8 @@
 	  fixedRules = [NSMutableArray arrayWithCapacity: max];
 	  for (count = 0; count < max; count++)
 	    {
-	      currentRule = [rules objectAtIndex: count];
+	      // Adjust a copy, the rule of the entity must not be modified
+	      currentRule = [[[rules objectAtIndex: count] mutableCopy] autorelease];
 	      untilDate = [currentRule untilDate];
 	      if (untilDate)
 		{

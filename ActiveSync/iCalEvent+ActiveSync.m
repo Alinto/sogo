@@ -30,8 +30,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #import "iCalEvent+ActiveSync.h"
 
+#import <Foundation/NSArray.h>
 #import <Foundation/NSDictionary.h>
 #import <Foundation/NSTimeZone.h>
+#import <Foundation/NSValue.h>
 
 #import <NGExtensions/NSString+misc.h>
 #import <NGExtensions/NSCalendarDate+misc.h>
@@ -903,6 +905,149 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   [self setLastModified: [NSCalendarDate calendarDate]];
 }
 
+//
+// Removes a single occurrence from the series: a stored exception for it is
+// dropped and the date is added to the exception dates. Must be called on the
+// master event. The sequence is left alone as it belongs to the organizer.
+//
+// Returns NO if there was nothing to change, so this is safe to call again.
+//
+- (BOOL) removeOccurrenceOnDate: (NSCalendarDate *) theRecurrenceId
+{
+  NSCalendarDate *currentId;
+  NSEnumerator *e, *dates;
+  iCalDateTime *exdate;
+  iCalEvent *current;
+  BOOL changed, excluded;
+
+  if (!theRecurrenceId || [self recurrenceId] || ![self isRecurrent])
+    return NO;
+
+  changed = NO;
+  e = [[NSArray arrayWithArray: [[self parent] events]] objectEnumerator];
+  while ((current = [e nextObject]))
+    {
+      currentId = [current recurrenceId];
+      if (currentId &&
+          [currentId timeIntervalSince1970] == [theRecurrenceId timeIntervalSince1970])
+        {
+          [[[self parent] children] removeObject: current];
+          changed = YES;
+        }
+    }
+
+  excluded = NO;
+  e = [[self childrenWithTag: @"exdate"] objectEnumerator];
+  while (!excluded && (exdate = [e nextObject]))
+    {
+      dates = [[exdate dateTimes] objectEnumerator];
+      while (!excluded && (currentId = [dates nextObject]))
+        excluded = ([currentId timeIntervalSince1970] == [theRecurrenceId timeIntervalSince1970]);
+    }
+
+  // We add only valid exception dates
+  if (!excluded && [self doesOccurOnDate: theRecurrenceId])
+    {
+      [self addToExceptionDates: theRecurrenceId];
+      changed = YES;
+    }
+
+  return changed;
+}
+
+//
+// Applies the cancellation of a single occurrence (iMIP CANCEL with a
+// RECURRENCE-ID) to the stored series. Must be called on the master event.
+// Only done if
+//  - the mail was sent by the organizer of the stored event,
+//  - neither the series nor the occurrence was updated since (SEQUENCE, then
+//    DTSTAMP), so an old mail synced again never removes a newer occurrence.
+//
+// Returns YES if the series was changed and must be saved.
+//
+- (BOOL) applyOccurrenceCancellation: (iCalEvent *) theEvent
+                          fromSender: (NSString *) theSender
+{
+  NSCalendarDate *recurrenceId, *currentId, *currentStamp, *stamp;
+  NSComparisonResult order;
+  NSString *organizerEmail;
+  NSEnumerator *e;
+  iCalEvent *current;
+
+  recurrenceId = [theEvent recurrenceId];
+  if (!recurrenceId || ![[theEvent uid] isEqualToString: [self uid]])
+    return NO;
+
+  organizerEmail = [[self organizer] rfc822Email];
+  if (![organizerEmail length] || ![theSender length] ||
+      [organizerEmail caseInsensitiveCompare: theSender] != NSOrderedSame)
+    return NO;
+
+  stamp = [theEvent timeStampAsDate];
+  e = [[[self parent] events] objectEnumerator];
+  while ((current = [e nextObject]))
+    {
+      currentId = [current recurrenceId];
+      if (currentId &&
+          [currentId timeIntervalSince1970] != [recurrenceId timeIntervalSince1970])
+        continue;
+
+      order = [[theEvent sequence] compare: [current sequence]];
+      if (order == NSOrderedAscending)
+        return NO;
+
+      currentStamp = [current timeStampAsDate];
+      if (order == NSOrderedSame && stamp && currentStamp &&
+          [stamp compare: currentStamp] == NSOrderedAscending)
+        return NO;
+    }
+
+  return [self removeOccurrenceOnDate: recurrenceId];
+}
+
+//
+// As an attendee, the client can't modify the event, but it can remove single
+// occurrences, for example once the organizer has cancelled them. Occurrences
+// are only ever removed here, never restored or modified.
+//
+- (BOOL) _removeDeletedExceptions: (NSDictionary *) theValues
+                        inContext: (WOContext *) context
+{
+  NSCalendarDate *recurrenceId;
+  NSDictionary *exception;
+  NSTimeZone *userTimeZone;
+  NSEnumerator *e;
+  BOOL changed;
+  id o;
+
+  o = [theValues objectForKey: @"Exceptions"];
+  if (![o isKindOfClass: [NSArray class]])
+    return NO;
+
+  changed = NO;
+  e = [o objectEnumerator];
+  while ((exception = [e nextObject]))
+    {
+      if (![exception isKindOfClass: [NSDictionary class]] ||
+          ![[exception objectForKey: @"Exception_Deleted"] intValue])
+        continue;
+
+      recurrenceId = [[exception objectForKey: @"Exception_StartTime"] asCalendarDate];
+      if (recurrenceId && [self isAllDay])
+        {
+          userTimeZone = [[[context activeUser] userDefaults] timeZone];
+          recurrenceId = [recurrenceId dateByAddingYears: 0 months: 0 days: 0
+                                                   hours: 0 minutes: 0
+                                                 seconds: [userTimeZone secondsFromGMTForDate: recurrenceId]];
+        }
+
+      if ([self removeOccurrenceOnDate: recurrenceId])
+        changed = YES;
+    }
+
+  return changed;
+}
+
 - (void) changeParticipationStatus: (NSDictionary *) theValues
                          inContext: (WOContext *) context
                          component: (id) component
@@ -912,6 +1057,13 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
   iCalPerson *attendee;
   id o;
 
+  if ([self _removeDeletedExceptions: theValues  inContext: context])
+    {
+      [self setLastModified: [NSCalendarDate calendarDate]];
+      [(SOGoAppointmentObject *) component saveCalendar: [self parent]];
+      // Make sure the participation status is changed in the saved version
+      [(SOGoAppointmentObject *) component flush];
+    }
 
   attendee = [self userAsAttendee: [context activeUser]];
   status = [attendee partStat];
