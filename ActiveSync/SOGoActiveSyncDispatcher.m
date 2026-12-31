@@ -32,6 +32,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #import <Foundation/NSAutoreleasePool.h>
 #import <Foundation/NSProcessInfo.h>
+#import <Foundation/NSSet.h>
 #import <Foundation/NSTimeZone.h>
 #import <Foundation/NSURL.h>
 #import <Foundation/NSValue.h>
@@ -132,6 +133,19 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <openssl/x509.h>
 #endif
 
+//
+// Bounds of the list of mail ServerIds kept for each device (see
+// -_mailServerIdsObject): number of ids and length of an id.
+//
+#define MAIL_SERVER_IDS_MAX 500
+#define MAIL_SERVER_ID_MAX_LENGTH 255
+
+//
+// A device that still syncs a stale mail id this many times after a FolderSync
+// sent its <Delete> gets it answered as an empty folder, which ends its loop.
+//
+#define STALE_SYNCS_BEFORE_EMPTY_FOLDER 3
+
 void handle_eas_terminate(int signum)
 {
   NSLog(@"Forcing termination of EAS loop.");
@@ -159,6 +173,9 @@ void handle_eas_terminate(int signum)
   folderTableURL = nil;
   imapFolderGUIDS = nil;
   syncRequest = nil;
+  staleMailCollections = nil;
+  syncStatusPending = NO;
+  imapFolderGUIDSUnreadable = NO;
 
   easShouldTerminate = NO;
   signal(SIGTERM, handle_eas_terminate);
@@ -171,6 +188,7 @@ void handle_eas_terminate(int signum)
   RELEASE(folderTableURL);
   RELEASE(imapFolderGUIDS);
   RELEASE(syncRequest);
+  RELEASE(staleMailCollections);
   [super dealloc];
 }
 
@@ -256,7 +274,7 @@ void handle_eas_terminate(int signum)
       SOGoMailAccount *accountFolder;
       SOGoUserFolder *userFolder;
 
-      if (!imapFolderGUIDS)
+      if (!imapFolderGUIDS && !imapFolderGUIDSUnreadable)
         {
           userFolder = [[context activeUser] homeFolderInContext: context];
           accountsFolder = [userFolder lookupName: @"Mail" inContext: context acquire: NO];
@@ -264,8 +282,18 @@ void handle_eas_terminate(int signum)
 
           // Get the GUID of the IMAP folder
           imapFolderGUIDS = [accountFolder imapFolderGUIDs];
-          [imapFolderGUIDS retain];
 
+          // The map is only empty if the folder list could not be read (there is
+          // always an INBOX): don't keep it, so that a later pass of a Sync
+          // heartbeat asks again (see -processSync:inResponse:). Until then, the
+          // other lookups don't send the same LIST to a failing IMAP server.
+          if ([imapFolderGUIDS count])
+            [imapFolderGUIDS retain];
+          else
+            {
+              imapFolderGUIDS = nil;
+              imapFolderGUIDSUnreadable = YES;
+            }
         }
 
         return [[[imapFolderGUIDS allKeysForObject:  [NSString stringWithFormat: @"folder%@", theIdToTranslate]] objectAtIndex: 0] substringFromIndex: 6] ;
@@ -638,6 +666,10 @@ void handle_eas_terminate(int signum)
   [o setTableUrl: [self folderTableURL]];
   [o destroy];
 
+  // The device has dropped the folder itself: FolderSync must not delete it again.
+  if (folderType == ActiveSyncMailFolder)
+    [self forgetMailServerId: [[(id)[theDocumentElement getElementsByTagName: @"ServerId"] lastObject] textValue]];
+
 
   //
   // We update the FolderSync's synckey
@@ -845,6 +877,351 @@ void handle_eas_terminate(int signum)
 }
 
 //
+// The mail ServerIds a device holds or may hold: those FolderSync gave it and
+// those it synced while they were stale (Sync Status 12). FolderSync sends a
+// <Delete> for each one that is no longer in the folder list, also with
+// SyncKey 0, until the device has received it and stops syncing it. The
+// device's folder rows can't serve for this: they are not read with SyncKey 0,
+// a row is destroyed as soon as its <Delete> is sent, and "sogo-tool
+// manage-eas resetdevice" removes them.
+//
+// The list has its own row. Its name starts with '+', so it is not one of the
+// device's rows ("/<deviceId>%"): resetdevice and the folder lookups leave it
+// alone. It holds at most MAIL_SERVER_IDS_MAX ids of at most
+// MAIL_SERVER_ID_MAX_LENGTH characters, as ServerId -> { Used, Given, Deletes,
+// DeleteKey, Synced, StaleSyncs }.
+//
+- (SOGoCacheGCSObject *) _mailServerIdsObject
+{
+  SOGoCacheGCSObject *o;
+
+  o = [SOGoCacheGCSObject objectWithName: [NSString stringWithFormat: @"+MailServerIds+%@", [context objectForKey: @"DeviceId"]]
+                             inContainer: nil
+                                useCache: NO];
+  [o setObjectType: ActiveSyncFolderCacheObject];
+  [o setTableUrl: [self folderTableURL]];
+  [o reloadIfNeeded];
+
+  return o;
+}
+
+- (NSMutableDictionary *) _mailServerIdsInObject: (SOGoCacheGCSObject *) theObject
+{
+  NSMutableDictionary *ids;
+  NSDictionary *stored;
+  NSEnumerator *e;
+  NSString *serverId;
+  id entry;
+
+  ids = [NSMutableDictionary dictionary];
+  stored = [[theObject properties] objectForKey: @"MailServerIds"];
+
+  if ([stored isKindOfClass: [NSDictionary class]])
+    {
+      e = [stored keyEnumerator];
+      while ((serverId = [e nextObject]))
+        {
+          entry = [stored objectForKey: serverId];
+          if ([entry isKindOfClass: [NSDictionary class]])
+            [ids setObject: [NSMutableDictionary dictionaryWithDictionary: entry]  forKey: serverId];
+        }
+    }
+
+  return ids;
+}
+
+- (void) _saveMailServerIds: (NSMutableDictionary *) theIds
+                   inObject: (SOGoCacheGCSObject *) theObject
+{
+  [[theObject properties] setObject: theIds  forKey: @"MailServerIds"];
+  [theObject save];
+}
+
+- (NSMutableDictionary *) _newMailServerIdEntry
+{
+  return [NSMutableDictionary dictionaryWithObject: [NSNumber numberWithInt: (int) [[NSCalendarDate date] timeIntervalSince1970]]
+                                            forKey: @"Used"];
+}
+
+//
+// An entry for an id that FolderSync gave the device (an <Add> now or before),
+// as opposed to an id that only the device has sent.
+//
+- (NSMutableDictionary *) _newGivenMailServerIdEntry
+{
+  NSMutableDictionary *entry;
+
+  entry = [self _newMailServerIdEntry];
+  [entry setObject: [NSNumber numberWithInt: 1]  forKey: @"Given"];
+
+  return entry;
+}
+
+//
+// YES if theServerId is the id of a mail folder of the current folder list
+// (theGUIDs holds the values of -imapFolderGUIDs: "folder<GUID>").
+//
+- (BOOL) _mailServerId: (NSString *) theServerId
+               inGUIDs: (NSSet *) theGUIDs
+{
+  SOGoMicrosoftActiveSyncFolderType folderType;
+  NSString *guid;
+
+  guid = [theServerId realCollectionIdWithFolderType: &folderType];
+
+  return (folderType == ActiveSyncMailFolder && guid &&
+          [theGUIDs containsObject: [NSString stringWithFormat: @"folder%@", guid]]);
+}
+
+//
+// Makes room for a stale id: drops the oldest id of a folder that still exists,
+// or else the oldest id.
+//
+- (void) _removeOldestMailServerIdIn: (NSMutableDictionary *) theIds
+                               guids: (NSSet *) theGUIDs
+{
+  NSString *serverId, *oldest, *oldestLive;
+  NSEnumerator *e;
+  int used, oldestUsed, oldestLiveUsed;
+
+  oldest = oldestLive = nil;
+  oldestUsed = oldestLiveUsed = 0;
+
+  e = [theIds keyEnumerator];
+  while ((serverId = [e nextObject]))
+    {
+      used = [[[theIds objectForKey: serverId] objectForKey: @"Used"] intValue];
+
+      if (!oldest || used < oldestUsed)
+        {
+          oldest = serverId;
+          oldestUsed = used;
+        }
+
+      if ((!oldestLive || used < oldestLiveUsed) && [self _mailServerId: serverId  inGUIDs: theGUIDs])
+        {
+          oldestLive = serverId;
+          oldestLiveUsed = used;
+        }
+    }
+
+  if (oldestLive)
+    oldest = oldestLive;
+
+  if (oldest)
+    [theIds removeObjectForKey: oldest];
+}
+
+//
+// Called by Sync for a mail collection it answers with Status 12: the id is not
+// in the folder list. Records the id, so that FolderSync sends its <Delete>, and
+// returns YES once the device has synced it STALE_SYNCS_BEFORE_EMPTY_FOLDER
+// times after a FolderSync sent that <Delete>: the collection is then answered
+// as an empty folder. Counted once per Sync request, not per heartbeat pass.
+//
+- (BOOL) staleMailCollectionNeedsEmptyAnswer: (NSString *) theServerId
+{
+  NSMutableDictionary *ids, *entry;
+  SOGoCacheGCSObject *o;
+  NSNumber *answer;
+  BOOL emptyAnswer, changed;
+  int staleSyncs;
+
+  if (![theServerId length])
+    return NO;
+
+  answer = [staleMailCollections objectForKey: theServerId];
+  if (answer)
+    return [answer boolValue];
+
+  emptyAnswer = NO;
+
+  if ([theServerId length] <= MAIL_SERVER_ID_MAX_LENGTH && ![theServerId hasControlCharacters])
+    {
+      o = [self _mailServerIdsObject];
+      ids = [self _mailServerIdsInObject: o];
+      entry = [ids objectForKey: theServerId];
+      changed = NO;
+
+      if (!entry)
+        {
+          if ([ids count] >= MAIL_SERVER_IDS_MAX)
+            [self _removeOldestMailServerIdIn: ids  guids: [NSSet setWithArray: [imapFolderGUIDS allValues]]];
+
+          entry = [self _newMailServerIdEntry];
+          [ids setObject: entry  forKey: theServerId];
+          changed = YES;
+        }
+      else if ([[entry objectForKey: @"Deletes"] intValue] > 0)
+        {
+          // The device still syncs the id after a FolderSync sent its <Delete>.
+          staleSyncs = [[entry objectForKey: @"StaleSyncs"] intValue];
+
+          if (![[entry objectForKey: @"Synced"] intValue] || staleSyncs < STALE_SYNCS_BEFORE_EMPTY_FOLDER)
+            {
+              [entry setObject: [NSNumber numberWithInt: 1]  forKey: @"Synced"];
+              if (staleSyncs < STALE_SYNCS_BEFORE_EMPTY_FOLDER)
+                [entry setObject: [NSNumber numberWithInt: staleSyncs + 1]  forKey: @"StaleSyncs"];
+              [entry setObject: [[self _newMailServerIdEntry] objectForKey: @"Used"]  forKey: @"Used"];
+              changed = YES;
+            }
+        }
+
+      if (changed)
+        [self _saveMailServerIds: ids  inObject: o];
+
+      emptyAnswer = ([[entry objectForKey: @"StaleSyncs"] intValue] >= STALE_SYNCS_BEFORE_EMPTY_FOLDER);
+
+      if (debugOn)
+        [self logWithFormat: @"EAS - stale mail collection %@: %d <Delete> sent, %d Sync since, empty folder answer: %d",
+              [theServerId asSafeLogString], [[entry objectForKey: @"Deletes"] intValue], [[entry objectForKey: @"StaleSyncs"] intValue], emptyAnswer];
+    }
+
+  if (!staleMailCollections)
+    staleMailCollections = [[NSMutableDictionary alloc] init];
+
+  [staleMailCollections setObject: [NSNumber numberWithBool: emptyAnswer]  forKey: theServerId];
+
+  return emptyAnswer;
+}
+
+//
+// Removes a mail id the device has deleted with FolderDelete.
+//
+- (void) forgetMailServerId: (NSString *) theServerId
+{
+  NSMutableDictionary *ids;
+  SOGoCacheGCSObject *o;
+
+  if (![theServerId length])
+    return;
+
+  o = [self _mailServerIdsObject];
+  ids = [self _mailServerIdsInObject: o];
+
+  if ([ids objectForKey: theServerId])
+    {
+      [ids removeObjectForKey: theServerId];
+      [self _saveMailServerIds: ids  inObject: o];
+    }
+}
+
+//
+// Marks theEntry as deleted by the answer whose SyncKey is theAnswerKey.
+//
+- (void) _setMailServerIdEntry: (NSMutableDictionary *) theEntry
+               deletedInAnswer: (NSString *) theAnswerKey
+{
+  [theEntry setObject: [NSNumber numberWithInt: [[theEntry objectForKey: @"Deletes"] intValue] + 1]  forKey: @"Deletes"];
+  [theEntry setObject: [NSNumber numberWithInt: 0]  forKey: @"Synced"];
+  [theEntry setObject: theAnswerKey  forKey: @"DeleteKey"];
+}
+
+//
+// Appends a <Delete> for every id of the list that is not in the folder list,
+// unless the answer already deletes it from the folder rows (theDeletedIds).
+// An id is dropped from the list when the device has received the answer with
+// its last <Delete> (it sends that answer's SyncKey, theRequestKey) and has not
+// synced the id since. Then records the folders this answer gives (theGivenIds)
+// and the ids it deletes from the folder rows.
+//
+- (void) _appendMailServerIdDeletes: (NSMutableString *) theCommands
+                              count: (int *) theCount
+                           givenIds: (NSSet *) theGivenIds
+                         deletedIds: (NSSet *) theDeletedIds
+                              guids: (NSDictionary *) theGUIDs
+                         requestKey: (NSString *) theRequestKey
+                          answerKey: (NSString *) theAnswerKey
+{
+  NSMutableDictionary *ids, *entry;
+  SOGoMicrosoftActiveSyncFolderType folderType;
+  SOGoCacheGCSObject *o, *folderRow;
+  NSString *serverId, *guid;
+  NSArray *serverIds;
+  NSSet *guids;
+  BOOL changed;
+  int i;
+
+  o = [self _mailServerIdsObject];
+  ids = [self _mailServerIdsInObject: o];
+  guids = [NSSet setWithArray: [theGUIDs allValues]];
+  changed = NO;
+
+  serverIds = [ids allKeys];
+  for (i = 0; i < [serverIds count]; i++)
+    {
+      serverId = [serverIds objectAtIndex: i];
+      entry = [ids objectForKey: serverId];
+
+      // The folder exists (again): the device keeps it.
+      if ([theGivenIds containsObject: serverId] || [self _mailServerId: serverId  inGUIDs: guids])
+        {
+          if ([entry objectForKey: @"Deletes"] || ![entry objectForKey: @"Given"])
+            {
+              [ids setObject: [self _newGivenMailServerIdEntry]  forKey: serverId];
+              changed = YES;
+            }
+          continue;
+        }
+
+      if ([theDeletedIds containsObject: serverId])
+        {
+          [entry setObject: [NSNumber numberWithInt: 1]  forKey: @"Given"];
+          [self _setMailServerIdEntry: entry  deletedInAnswer: theAnswerKey];
+          changed = YES;
+          continue;
+        }
+
+      // The device got its last <Delete> and hasn't synced the id since: it has dropped it.
+      if ([[entry objectForKey: @"Deletes"] intValue] > 0 && ![[entry objectForKey: @"Synced"] intValue] &&
+          [theRequestKey isEqualToString: [entry objectForKey: @"DeleteKey"]])
+        {
+          [ids removeObjectForKey: serverId];
+          changed = YES;
+          continue;
+        }
+
+      [theCommands appendFormat: @"<Delete><ServerId>%@</ServerId></Delete>", [serverId activeSyncRepresentationInContext: context]];
+      (*theCount)++;
+      [self _setMailServerIdEntry: entry  deletedInAnswer: theAnswerKey];
+      changed = YES;
+
+      // As for the folder rows above: a folder created later with the same id
+      // must not find this one's stale data. Only for an id we gave: an id that
+      // only the device has sent never names a row.
+      guid = [serverId realCollectionIdWithFolderType: &folderType];
+      if ([[entry objectForKey: @"Given"] intValue] && folderType == ActiveSyncMailFolder &&
+          [guid length] && [guid rangeOfString: @"//"].location == NSNotFound)
+        {
+          folderRow = [SOGoCacheGCSObject objectWithName: [NSString stringWithFormat: @"%@+folder%@", [context objectForKey: @"DeviceId"], guid]
+                                             inContainer: nil];
+          [folderRow setObjectType: ActiveSyncFolderCacheObject];
+          [folderRow setTableUrl: [self folderTableURL]];
+          [folderRow destroy];
+        }
+    }
+
+  // Added after the drops above, so that they make room.
+  serverIds = [[theGivenIds allObjects] arrayByAddingObjectsFromArray: [theDeletedIds allObjects]];
+  for (i = 0; i < [serverIds count]; i++)
+    {
+      serverId = [serverIds objectAtIndex: i];
+      if (![ids objectForKey: serverId] && [ids count] < MAIL_SERVER_IDS_MAX &&
+          [serverId length] <= MAIL_SERVER_ID_MAX_LENGTH)
+        {
+          entry = [self _newGivenMailServerIdEntry];
+          if ([theDeletedIds containsObject: serverId])
+            [self _setMailServerIdEntry: entry  deletedInAnswer: theAnswerKey];
+          [ids setObject: entry  forKey: serverId];
+          changed = YES;
+        }
+    }
+
+  if (changed)
+    [self _saveMailServerIds: ids  inObject: o];
+}
+
+//
 // <?xml version="1.0"?>
 // <!DOCTYPE ActiveSync PUBLIC "-//MICROSOFT//DTD ActiveSync//EN" "http://www.microsoft.com/">
 // <FolderSync xmlns="FolderHierarchy:">
@@ -855,7 +1232,9 @@ void handle_eas_terminate(int signum)
                 inResponse: (WOResponse *) theResponse
 {
   NSString *key, *cKey, *nkey, *name, *serverId, *parentId, *nameInCache, *personalFolderName, *syncKey, *folderType, *operation, *parent;
+  NSString *requestSyncKey, *newSyncKey;
   NSMutableArray *folders, *processedFolders, *allFoldersMetadata;
+  NSMutableSet *givenMailServerIds, *deletedMailServerIds;
   NSMutableDictionary *cachedGUIDs, *metadata;
   NSDictionary *folderMetadata, *imapGUIDs;
   SOGoMailAccounts *accountsFolder;
@@ -876,12 +1255,19 @@ void handle_eas_terminate(int signum)
   personalFolderName = nil;
   commands = [NSMutableString string];
   processedFolders = [NSMutableArray array];
+  givenMailServerIds = [NSMutableSet set];
+  deletedMailServerIds = [NSMutableSet set];
   s = [NSMutableString string];
 
   metadata = [self globalMetadataForDevice];
   syncKey = [[(id)[theDocumentElement getElementsByTagName: @"SyncKey"] lastObject] textValue];
   if ([[context activeUser] canAccessModule: @"Calendar"])
     personalFolderName = [[[context activeUser] personalCalendarFolderInContext: context] nameInContainer];
+
+  // The SyncKey of this answer if it has changes, known in advance so that the
+  // mail ids it deletes can tell when the device has received it.
+  requestSyncKey = syncKey;
+  newSyncKey = [[NSProcessInfo processInfo] globallyUniqueString];
 
   [s appendString: @"<?xml version=\"1.0\" encoding=\"utf-8\"?>"];
   [s appendString: @"<!DOCTYPE ActiveSync PUBLIC \"-//MICROSOFT//DTD ActiveSync//EN\" \"http://www.microsoft.com/\">"];
@@ -989,7 +1375,9 @@ void handle_eas_terminate(int signum)
 
          if ([cKey hasPrefix: @"folder"] || [cKey isEqualToString:@"(null)"])
            {
-             [commands appendFormat: @"<Delete><ServerId>%@</ServerId></Delete>", [[NSString stringWithFormat: @"mail/%@", [cKey substringFromIndex: 6]] stringByEscapingURL]] ;
+             serverId = [[NSString stringWithFormat: @"mail/%@", [cKey substringFromIndex: 6]] stringByEscapingURL];
+             [commands appendFormat: @"<Delete><ServerId>%@</ServerId></Delete>", serverId];
+             [deletedMailServerIds addObject: serverId];
              command_count++;
 
              [o destroy];
@@ -1084,6 +1472,9 @@ void handle_eas_terminate(int signum)
      else
        continue;
 
+     // Added now or before: the device has this folder after this answer.
+     [givenMailServerIds addObject: [serverId stringByEscapingURL]];
+
      if ([name hasPrefix: @"/"])
        name = [name substringFromIndex: 1];
 
@@ -1165,6 +1556,19 @@ void handle_eas_terminate(int signum)
          command_count++;
        }
    }
+
+  // The folder rows can't tell which mail ids the device still holds with
+  // SyncKey 0 or after a reset: the device's own list can (see
+  // -_mailServerIdsObject). Not if the folder list could not be read, as every
+  // folder would then look deleted.
+  if ([imapGUIDs count])
+    [self _appendMailServerIdDeletes: commands
+                               count: &command_count
+                            givenIds: givenMailServerIds
+                          deletedIds: deletedMailServerIds
+                               guids: imapGUIDs
+                          requestKey: requestSyncKey
+                           answerKey: newSyncKey];
 
   folders = [NSMutableArray array];
 
@@ -1349,7 +1753,7 @@ void handle_eas_terminate(int signum)
   // set a new syncKey if there are folder changes
   if (command_count > 0)
     {
-      syncKey = [[NSProcessInfo processInfo] globallyUniqueString];
+      syncKey = newSyncKey;
       [self _setFolderSyncKey: syncKey];
     }
 
@@ -2599,6 +3003,9 @@ void handle_eas_terminate(int signum)
     {
       if (easShouldTerminate)
         break;
+
+      // A folder list that could not be read is asked again once per pass.
+      imapFolderGUIDSUnreadable = NO;
 
       pool = [[NSAutoreleasePool alloc] init];
       for (j = 0; j < [allFoldersID count]; j++)
