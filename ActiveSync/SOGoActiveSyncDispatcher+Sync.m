@@ -69,6 +69,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #import <Mailer/SOGoMailAccount.h>
 #import <Mailer/SOGoMailFolder.h>
 #import <Mailer/SOGoMailNamespace.h>
+#import <Mailer/SOGoMailObject.h>
 
 #include "iCalEvent+ActiveSync.h"
 #include "iCalToDo+ActiveSync.h"
@@ -969,7 +970,18 @@ FIXME
                       inContext: context
                         acquire: NO];
   
-  // FIXME - error handling
+  // The client may ask for an item that was deleted or moved in the meantime.
+  // Report "object not found" for it, instead of failing the whole request.
+  if (!o || [o isKindOfClass: [NSException class]] ||
+      (theFolderType == ActiveSyncMailFolder && ![(SOGoMailObject *)o doesMailExist]))
+    {
+      [theBuffer appendString: @"<Fetch>"];
+      [theBuffer appendFormat: @"<ServerId>%@</ServerId>", serverId];
+      [theBuffer appendFormat: @"<Status>%d</Status>", 8];
+      [theBuffer appendString: @"</Fetch>"];
+      return;
+    }
+
   [theBuffer appendString: @"<Fetch>"];
   [theBuffer appendFormat: @"<ServerId>%@</ServerId>", serverId];
   [theBuffer appendFormat: @"<Status>%d</Status>", 1];
