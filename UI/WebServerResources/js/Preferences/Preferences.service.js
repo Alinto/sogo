@@ -17,7 +17,11 @@
     this.lastUid = null;
     this.notifications = {};
 
-    this.defaults = {};
+    // S/MIME signature/encryption handling predates the SOGoMailSMIMEEnabled
+    // preference and was always on; default it on so upgrading users keep
+    // seeing it until they explicitly opt out. GnuPG/WKD is a brand-new
+    // feature with no prior behavior to preserve, so it stays opt-in (unset).
+    this.defaults = {SOGoMailSMIMEEnabled: '1'};
     this.settings = {Mail: {}};
 
     defaultsElement = Preferences.$document[0].getElementById('UserDefaults');
@@ -418,6 +422,30 @@
    */
   Preferences.prototype.isItemSecondaryEmail = function () {
     return "SecondaryEmail" == this.defaults.SOGoPasswordRecoveryMode;
+  };
+
+  /**
+   * @function isMailSMIMEEnabled
+   * @memberof Preferences.prototype
+   * @desc Single source of truth for the SOGoMailSMIMEEnabled '1'/'0' string
+   *       check, so the on-disk preference format can change without hunting
+   *       down every call site.
+   * @returns true if S/MIME signature/encryption handling is enabled
+   */
+  Preferences.prototype.isMailSMIMEEnabled = function() {
+    return this.defaults.SOGoMailSMIMEEnabled == '1';
+  };
+
+  /**
+   * @function isMailGnuPGEnabled
+   * @memberof Preferences.prototype
+   * @desc Single source of truth for the SOGoMailGnuPGEnabled '1'/'0' string
+   *       check, so the on-disk preference format can change without hunting
+   *       down every call site.
+   * @returns true if GnuPG/OpenPGP signature verification is enabled
+   */
+  Preferences.prototype.isMailGnuPGEnabled = function() {
+    return this.defaults.SOGoMailGnuPGEnabled == '1';
   };
 
   /**
