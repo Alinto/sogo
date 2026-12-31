@@ -40,6 +40,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #import <NGCards/iCalCalendar.h>
 #import <NGCards/iCalDateTime.h>
 #import <NGCards/iCalEvent.h>
+#import <NGCards/iCalPerson.h>
 
 #import <NGExtensions/NGBase64Coding.h>
 #import <NGExtensions/NGQuotedPrintableCoding.h>
@@ -47,6 +48,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #import <NGExtensions/NSString+misc.h>
 #import <NGExtensions/NSString+Encoding.h>
 #import <NGExtensions/NGHashMap.h>
+#import <NGExtensions/NSObject+Logs.h>
 #import <NGImap4/NGImap4Envelope.h>
 #import <NGImap4/NGImap4EnvelopeAddress.h>
 #import <NGImap4/NSString+Imap4.h>
@@ -84,6 +86,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #import <Mailer/SOGoMailObject.h>
 #import <Mailer/SOGoMailAccount.h>
 #import <Mailer/SOGoMailAccounts.h>
+
+#import <Appointments/SOGoAppointmentFolder.h>
+#import <Appointments/SOGoAppointmentObject.h>
 
 #include <SOGo/SOGoUser.h>
 #include <SOGo/NSString+Utilities.h>
@@ -906,6 +911,123 @@ struct GlobalObjectId {
 }
 
 //
+// Returns the event with the given UID of the user's personal calendar, or nil.
+//
+- (SOGoAppointmentObject *) _storedEventObjectForUID: (NSString *) uid
+{
+  SOGoAppointmentFolder *folder;
+  SOGoAppointmentObject *eventObject;
+  NSString *name;
+
+  folder = [[context activeUser] personalCalendarFolderInContext: context];
+  if (!folder || ![uid length])
+    return nil;
+
+  name = [folder resourceNameForEventUID: uid];
+  if (![name length])
+    return nil;
+
+  eventObject = [folder lookupName: name  inContext: context  acquire: NO];
+  if (!eventObject || [eventObject isKindOfClass: [NSException class]])
+    return nil;
+
+  return eventObject;
+}
+
+//
+// Like the Exchange calendar attendant: store the participation status an
+// attendee sent us by mail (iMIP REPLY) in the organizer's event. Only done if
+//  - the mail was sent by the very attendee it is about,
+//  - the user organizes the stored event and that person is already invited,
+//  - the reply is not for an older version of the event (SEQUENCE).
+// The time of the last applied reply is kept with the attendee, so replies
+// synced again or in a different order never bring back an older answer.
+// The event is saved without sending any notification.
+//
+- (void) _updateStoredAttendeeWithReply: (iCalEvent *) replyEvent
+{
+  SOGoAppointmentObject *eventObject;
+  iCalPerson *replier, *attendee;
+  iCalEvent *master, *target;
+  NSString *from, *partStat, *oldPartStat, *recurrenceTime, *lastReply;
+  NSCalendarDate *replyDate;
+  NSTimeInterval replyTime;
+
+  // A REPLY contains exactly one attendee
+  if ([[replyEvent attendees] count] != 1)
+    return;
+
+  replier = [[replyEvent attendees] lastObject];
+  from = [[[[self envelope] from] lastObject] baseEMail];
+  if (![from length] || ![[replier rfc822Email] length] ||
+      [from caseInsensitiveCompare: [replier rfc822Email]] != NSOrderedSame)
+    return;
+
+  partStat = [[replier partStat] uppercaseString];
+  if (!([partStat isEqualToString: @"ACCEPTED"] ||
+        [partStat isEqualToString: @"DECLINED"] ||
+        [partStat isEqualToString: @"TENTATIVE"]))
+    return;
+
+  replyDate = [replyEvent timeStampAsDate];
+  if (!replyDate)
+    return;
+  replyTime = [replyDate timeIntervalSince1970];
+
+  eventObject = [self _storedEventObjectForUID: [replyEvent uid]];
+  if (!eventObject)
+    return;
+
+  master = (iCalEvent *) [eventObject component: NO  secure: NO];
+  if (!master || ![master userIsOrganizer: [context activeUser]])
+    return;
+
+  target = master;
+  if ([replyEvent recurrenceId])
+    {
+      recurrenceTime = [NSString stringWithFormat: @"%f",
+                                 [[replyEvent recurrenceId] timeIntervalSince1970]];
+      target = (iCalEvent *) [eventObject lookupOccurrence: recurrenceTime];
+
+      // The first answer for a single occurrence needs an exception, but only
+      // create it for somebody who is invited to the series
+      if (!target && [master isRecurrent] && [master findAttendeeWithEmail: from])
+        target = (iCalEvent *) [eventObject newOccurenceWithID: recurrenceTime];
+    }
+
+  attendee = [target findAttendeeWithEmail: from];
+  if (!attendee ||
+      [[replyEvent sequence] compare: [target sequence]] == NSOrderedAscending)
+    return;
+
+  oldPartStat = [[attendee partStatWithDefault] uppercaseString];
+  if ([oldPartStat isEqualToString: partStat])
+    return;
+
+  lastReply = [attendee value: 0  ofAttribute: @"x-sogo-reply-time"];
+  if ([lastReply length])
+    {
+      if (replyTime <= [lastReply doubleValue])
+        return;
+    }
+  else if (![oldPartStat isEqualToString: @"NEEDS-ACTION"] &&
+           replyTime <= [[target lastModified] timeIntervalSince1970])
+    // Status set by other means (web interface, client) after this reply
+    return;
+
+  [attendee setPartStat: partStat];
+  [attendee setValue: 0
+         ofAttribute: @"x-sogo-reply-time"
+                  to: [NSString stringWithFormat: @"%.0f", replyTime]];
+  [target setLastModified: [NSCalendarDate calendarDate]];
+
+  [eventObject saveCalendar: [target parent]];
+  [eventObject flush];
+
+  [self logWithFormat: @"EAS - Applied reply (%@) of an attendee to event %@", partStat, [replyEvent uid]];
+}
+
+//
 //
 //
 - (NSString *) activeSyncRepresentationInContext: (WOContext *) _context
@@ -1010,6 +1132,18 @@ struct GlobalObjectId {
 
       event = [[calendar events] lastObject];
       method = [[event parent] method];
+
+      // Like the Exchange calendar attendant: the answer of an attendee to our
+      // own invitation is stored in the event right away. A problem with it
+      // must never prevent the mail itself from being synced.
+      if ([[method uppercaseString] isEqualToString: @"REPLY"])
+        {
+          NS_DURING
+            [self _updateStoredAttendeeWithReply: event];
+          NS_HANDLER
+            [self errorWithFormat: @"EAS - Could not apply reply to event %@: %@", [event uid], localException];
+          NS_ENDHANDLER
+        }
 
       // If we are the organizer, let's pick the attendee based on the From address
       if ([event userIsOrganizer: [context activeUser]])
