@@ -1162,7 +1162,7 @@
           EOAdaptorContext *adaptorCtx;
           adaptorCtx = [channel adaptorContext];
           adaptor = [adaptorCtx adaptor];
-          sql = [NSMutableString stringWithFormat: @"SELECT c_name FROM %@ WHERE (", [_viewURL gcsTableName]];
+          sql = [NSMutableString stringWithFormat: @"SELECT c_uid, c_name FROM %@ WHERE (", [_viewURL gcsTableName]];
 
           if (qualifier)
             [qualifier appendSQLToString: sql
@@ -1209,8 +1209,9 @@
             [self errorWithFormat: @"could not run SQL '%@': %@", sql, ex];
           [cm releaseChannel: channel];
         }
-      [self errorWithFormat:@"failed to acquire channel for URL: %@",
-            [_viewURL absoluteString]];
+      else
+        [self errorWithFormat:@"failed to acquire channel for URL: %@",
+              [_viewURL absoluteString]];
     }
 
   return results;
