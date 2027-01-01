@@ -507,10 +507,13 @@
                                     andSortOrdering: ordering
                                            inDomain: domain];
       // Keep the entries so that a subsequent -lookupName: (e.g. in an
-      // addressbook-query REPORT) doesn't search them again one by one
-      [childRecords setObjects: records
-                       forKeys: [records objectsForKey: @"c_name"
-                                        notFoundMarker: nil]];
+      // addressbook-query REPORT) doesn't search them again one by one.
+      // Only LDAP sources return complete entries here; SQL sources return
+      // the identifiers only, from which no vCard can be built.
+      if ([source isKindOfClass: [LDAPSource class]])
+        [childRecords setObjects: records
+                         forKeys: [records objectsForKey: @"c_name"
+                                          notFoundMarker: nil]];
       records = [self _flattenedRecords: records];
     }
 
